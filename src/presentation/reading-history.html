@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAWASA - Reading History &amp; Audits</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/sidebar.css" />
+  <style>
+    .breadcrumb {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 0.75rem;
+    }
+
+    .page-header {
+      margin-bottom: 1.25rem;
+    }
+
+    .page-header h1 {
+      font-size: 1.65rem;
+      color: var(--text);
+      margin-bottom: 0.25rem;
+    }
+
+    .page-header p {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .pill-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      background: #cffafe;
+      border: 1px solid #a5f3fc;
+      padding: 0.3rem;
+      border-radius: 8px;
+      margin-bottom: 1.25rem;
+      flex-wrap: wrap;
+    }
+
+    .pill-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text);
+      padding: 0.4rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.86rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .pill-btn.active {
+      background: #ffffff;
+      border-color: #cbd5e1;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .filter-card {
+      background: var(--card);
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 1.25rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 1.25rem;
+      flex-wrap: wrap;
+    }
+
+    .filter-left {
+      display: flex;
+      gap: 1.25rem;
+      flex-wrap: wrap;
+    }
+
+    .filter-group {
+      min-width: 190px;
+    }
+
+    .filter-group label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 0.4rem;
+      color: var(--text);
+    }
+
+    .filter-group input,
+    .filter-group select {
+      width: 100%;
+      padding: 0.6rem 0.8rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      background: #ffffff;
+    }
+
+    .high-checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: var(--text);
+      cursor: pointer;
+      padding-bottom: 0.45rem;
+    }
+
+    .high-checkbox-label input {
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+    }
+
+    .audit-card {
+      background: var(--card);
+      border: 1px solid #cbd5e1;
+      border-radius: 14px;
+      padding: 1.25rem 1.5rem;
+    }
+
+    .audit-table-wrap {
+      overflow-x: auto;
+    }
+
+    .audit-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 0;
+    }
+
+    .audit-table th {
+      background: transparent;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.88rem;
+      padding: 0.85rem 0.7rem;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .audit-table td {
+      padding: 0.95rem 0.7rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+      font-size: 0.88rem;
+    }
+
+    .cell-main {
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .cell-sub {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 2px;
+      line-height: 1.35;
+    }
+
+    .flag-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.25rem 0.6rem;
+      border-radius: 5px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .flag-high {
+      background: #fffbeb;
+      border: 1px solid #f59e0b;
+      color: #b45309;
+    }
+
+    .flag-normal {
+      background: #f0fdf4;
+      border: 1px solid #22c55e;
+      color: #15803d;
+    }
+
+    .status-pending-new {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      background: #fffbeb;
+      border: 1px solid #f59e0b;
+      color: #b45309;
+      padding: 0.3rem 0.65rem;
+      border-radius: 5px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .status-approved {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      background: #f0fdf4;
+      border: 1px solid #22c55e;
+      color: #15803d;
+      padding: 0.3rem 0.65rem;
+      border-radius: 5px;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    .status-rejected {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      background: #fef2f2;
+      border: 1px solid #ef4444;
+      color: #b91c1c;
+      padding: 0.3rem 0.65rem;
+      border-radius: 5px;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    .action-btns {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+    }
+
+    .btn-audit {
+      background: #ffffff;
+      border-radius: 6px;
+      padding: 0.38rem 0.75rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      white-space: nowrap;
+    }
+
+    .btn-approve {
+      border: 1px solid #22c55e;
+      color: #15803d;
+    }
+
+    .btn-approve:hover {
+      background: #f0fdf4;
+    }
+
+    .btn-reject {
+      border: 1px solid #ef4444;
+      color: #b91c1c;
+    }
+
+    .btn-reject:hover {
+      background: #fef2f2;
+    }
+
+    .btn-correct {
+      border: 1px solid #0284c7;
+      color: #0369a1;
+    }
+
+    .btn-correct:hover {
+      background: #e0f2fe;
+    }
+
+    /* Authorize Meter Reading Correction Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      z-index: 60;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .correction-modal {
+      background: #ffffff;
+      border: 1px solid #94a3b8;
+      border-radius: 14px;
+      padding: 1.65rem;
+      width: 100%;
+      max-width: 470px;
+      box-shadow: 0 18px 38px rgba(0, 0, 0, 0.18);
+    }
+
+    .correction-modal h2 {
+      font-size: 1.25rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 0.3rem;
+    }
+
+    .modal-meta {
+      font-size: 0.8rem;
+      color: var(--muted);
+      line-height: 1.45;
+      margin-bottom: 1.15rem;
+    }
+
+    .correction-modal textarea {
+      width: 100%;
+      min-height: 88px;
+      padding: 0.65rem 0.75rem;
+      border: 1px solid #94a3b8;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      resize: vertical;
+    }
+
+    .modal-footer-btns {
+      display: flex;
+      justify-content: center;
+      gap: 0.75rem;
+      margin-top: 1.15rem;
+    }
+
+    .btn-modal-cancel {
+      background: #ffffff;
+      color: var(--text);
+      border: 1px solid #94a3b8;
+      border-radius: 7px;
+      padding: 0.55rem 1.05rem;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .btn-modal-cancel:hover {
+      background: #f8fafc;
+    }
+
+    .btn-modal-apply {
+      background: var(--accent);
+      color: #ffffff;
+      border: 1px solid #0284c7;
+      border-radius: 7px;
+      padding: 0.55rem 1.1rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-modal-apply:hover {
+      background: #0284c7;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-layout">
+    <!-- External #00a8e8 Sidebar Loads Here -->
+    <div id="sidebar-container"></div>
+
+    <main class="main-content">
+      <div class="breadcrumb">Meter Reading/Reading History</div>
+
+      <div class="page-header">
+        <h1>Reading History &amp; Audits</h1>
+        <p>Inspect historical meter readings, identify high consumption spikes, review missing meters, and process authorized corrections.</p>
+      </div>
+
+      <div class="pill-switch" id="auditRouteTabs">
+        <button type="button" class="pill-btn active" data-route="assigned">My Assigned Route</button>
+        <button type="button" class="pill-btn" data-route="all">All Active Zone</button>
+      </div>
+
+      <!-- Filter Bar -->
+      <section class="filter-card">
+        <div class="filter-left">
+          <div class="filter-group">
+            <label for="billingPeriodFilter">Billing Period</label>
+            <input type="month" id="billingPeriodFilter" value="2026-11" />
+          </div>
+
+          <div class="filter-group">
+            <label for="zoneFilter">Zone Filter</label>
+            <select id="zoneFilter">
+              <option value="All">All Zone</option>
+              <option value="Zone A - Poblacion">Zone A - Poblacion</option>
+              <option value="Zone B - Libertad">Zone B - Libertad</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="high-checkbox-label" for="highConsumptionOnly">
+          <input type="checkbox" id="highConsumptionOnly" />
+          <span>Show Unusually High Consumption</span>
+        </label>
+      </section>
+
+      <!-- Audit Table Card -->
+      <section class="audit-card">
+        <div class="audit-table-wrap">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th>Period / Date</th>
+                <th>Customer &amp; Meter</th>
+                <th>Zone &amp; Type</th>
+                <th>Prev → Curr</th>
+                <th>Consumption Flag</th>
+                <th>Correction Status</th>
+                <th style="text-align: right;">Action</th>
+              </tr>
+            </thead>
+            <tbody id="auditTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Authorize Meter Reading Correction Modal -->
+  <div class="modal-backdrop" id="correctionModal">
+    <div class="correction-modal">
+      <h2>Authorize Meter Reading Correction</h2>
+      <div class="modal-meta" id="correctionModalMeta">
+        Customer: Full Name (2026-11)<br />
+        Previous Reading: 1044 · Recorded Current: 1085
+      </div>
+
+      <form id="correctionForm">
+        <input type="hidden" id="correctionAccountNo" />
+
+        <div class="form-group">
+          <label for="correctedReadingInput">Corrected Current Reading</label>
+          <input type="number" id="correctedReadingInput" required />
+        </div>
+
+        <div class="form-group">
+          <label for="correctionReasonInput">Reason for Correction</label>
+          <textarea
+            id="correctionReasonInput"
+            placeholder="Enter audit justification or meter verification note..."
+            required
+          ></textarea>
+        </div>
+
+        <div class="modal-footer-btns">
+          <button type="button" class="btn-modal-cancel" id="cancelCorrectionBtn">Cancel</button>
+          <button type="submit" class="btn-modal-apply">Apply Authorized Correction</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="js/app.js"></script>
+  <script src="js/reading-history.js"></script>
+</body>
+</html>

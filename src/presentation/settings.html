@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAWASA - System Settings</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/sidebar.css" />
+  <style>
+    .breadcrumb {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 0.75rem;
+    }
+
+    .page-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+      flex-wrap: wrap;
+    }
+
+    .page-header h1 {
+      font-size: 1.65rem;
+      color: var(--text);
+      margin-bottom: 0.25rem;
+    }
+
+    .page-header p {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .btn-save-config {
+      background: var(--accent);
+      color: #ffffff;
+      border: 1px solid #0284c7;
+      padding: 0.65rem 1.2rem;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      transition: background-color 0.15s ease;
+    }
+
+    .btn-save-config:hover {
+      background: #0284c7;
+    }
+
+    .settings-section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .section-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 0.25rem;
+    }
+
+    .section-subtitle {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 1.25rem;
+    }
+
+    .form-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1rem 1.5rem;
+    }
+
+    .form-span-2 {
+      grid-column: 1 / -1;
+    }
+
+    .form-group input {
+      border-radius: 8px;
+      padding: 0.65rem 0.8rem;
+      font-size: 0.92rem;
+    }
+
+    .rates-top-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(200px, 280px));
+      gap: 1rem 1.5rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .classification-box {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.25rem;
+      background: #ffffff;
+    }
+
+    .classification-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1.25rem;
+    }
+
+    .classification-col h4 {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 0.85rem;
+    }
+
+    .save-status {
+      font-size: 0.85rem;
+      color: var(--success);
+      font-weight: 600;
+      margin-left: 0.75rem;
+    }
+
+    @media (max-width: 900px) {
+      .classification-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .form-grid-2,
+      .rates-top-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-layout">
+    <!-- External #00a8e8 Sidebar Loads Here -->
+    <div id="sidebar-container"></div>
+
+    <main class="main-content">
+      <div class="breadcrumb">Administrator/System Settings</div>
+
+      <form id="systemSettingsForm">
+        <div class="page-header">
+          <div>
+            <h1>System Settings</h1>
+            <p>Configure water tariff rates, minimum charges, billing periods, penalties, and district identity.</p>
+          </div>
+          <div>
+            <button type="submit" class="btn-save-config" id="saveConfigBtn">
+              <span>💾</span>
+              <span>Save Configuration</span>
+            </button>
+            <span id="saveStatusMsg" class="save-status"></span>
+          </div>
+        </div>
+
+        <!-- Section 1: Water District Information -->
+        <section class="settings-section">
+          <h2 class="section-title">Water District Information</h2>
+          <p class="section-subtitle">Displayed on official receipts, billing statements, and the staff portal.</p>
+
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="districtName">District Name</label>
+              <input type="text" id="districtName" placeholder="" />
+            </div>
+
+            <div class="form-group">
+              <label for="tinHeader">TIN / Registration Header</label>
+              <input type="text" id="tinHeader" placeholder="" />
+            </div>
+
+            <div class="form-group form-span-2">
+              <label for="officeAddress">Office Address</label>
+              <input type="text" id="officeAddress" placeholder="" />
+            </div>
+
+            <div class="form-group">
+              <label for="contactNumber">Contact Number</label>
+              <input type="text" id="contactNumber" placeholder="" />
+            </div>
+
+            <div class="form-group">
+              <label for="officialEmail">Official Email</label>
+              <input type="email" id="officialEmail" placeholder="" />
+            </div>
+          </div>
+        </section>
+
+        <!-- Section 2: Water Rates & Minimum Charges -->
+        <section class="settings-section">
+          <h2 class="section-title">Water Rates &amp; Minimum Charges</h2>
+          <p class="section-subtitle">Displayed on official receipts, billing statements, and the staff portal.</p>
+
+          <div class="rates-top-grid">
+            <div class="form-group">
+              <label for="currencySymbol">Currency Symbol</label>
+              <input type="text" id="currencySymbol" placeholder="" />
+            </div>
+
+            <div class="form-group">
+              <label for="minAllowance">Minimum Allowance (m³)</label>
+              <input type="number" step="0.01" id="minAllowance" placeholder="" />
+            </div>
+          </div>
+
+          <div class="classification-box">
+            <div class="classification-grid">
+              <!-- Residential -->
+              <div class="classification-col">
+                <h4>Residential Classification</h4>
+                <div class="form-group">
+                  <label for="resMinCharge">Minimum Charge (₱)</label>
+                  <input type="number" step="0.01" id="resMinCharge" placeholder="" />
+                </div>
+                <div class="form-group">
+                  <label for="resExcessRate">Rate per m³ Excess (₱)</label>
+                  <input type="number" step="0.01" id="resExcessRate" placeholder="" />
+                </div>
+              </div>
+
+              <!-- Commercial -->
+              <div class="classification-col">
+                <h4>Commercial Classification</h4>
+                <div class="form-group">
+                  <label for="comMinCharge">Minimum Charge (₱)</label>
+                  <input type="number" step="0.01" id="comMinCharge" placeholder="" />
+                </div>
+                <div class="form-group">
+                  <label for="comExcessRate">Rate per m³ Excess (₱)</label>
+                  <input type="number" step="0.01" id="comExcessRate" placeholder="" />
+                </div>
+              </div>
+
+              <!-- Institutional -->
+              <div class="classification-col">
+                <h4>Institutional Classification</h4>
+                <div class="form-group">
+                  <label for="instMinCharge">Minimum Charge (₱)</label>
+                  <input type="number" step="0.01" id="instMinCharge" placeholder="" />
+                </div>
+                <div class="form-group">
+                  <label for="instExcessRate">Rate per m³ Excess (₱)</label>
+                  <input type="number" step="0.01" id="instExcessRate" placeholder="" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </form>
+    </main>
+  </div>
+
+  <script src="js/app.js"></script>
+  <script src="js/settings.js"></script>
+</body>
+</html>

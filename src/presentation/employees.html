@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAWASA - Employee Management</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/sidebar.css" />
+  <style>
+    .breadcrumb {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 0.75rem;
+    }
+
+    .page-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+      flex-wrap: wrap;
+    }
+
+    .page-header h1 {
+      font-size: 1.65rem;
+      color: var(--text);
+      margin-bottom: 0.25rem;
+    }
+
+    .page-header p {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .btn-primary-outline {
+      background: #ffffff;
+      color: var(--text);
+      border: 1px solid #cbd5e1;
+      padding: 0.65rem 1.1rem;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .btn-primary-outline:hover {
+      border-color: var(--accent);
+      background: #f8fafc;
+    }
+
+    .toolbar-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem;
+      margin-bottom: 1.25rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .search-box {
+      flex: 1;
+      min-width: 240px;
+      max-width: 360px;
+      padding: 0.6rem 0.85rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.9rem;
+    }
+
+    .role-tabs {
+      display: flex;
+      gap: 0.35rem;
+      flex-wrap: wrap;
+      background: #f8fafc;
+      padding: 0.3rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .role-tab {
+      border: none;
+      background: transparent;
+      color: var(--text);
+      padding: 0.45rem 0.8rem;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .role-tab.active {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      font-weight: 600;
+      color: var(--primary);
+    }
+
+    .action-group {
+      display: flex;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+    }
+
+    .btn-sm {
+      padding: 0.38rem 0.65rem;
+      font-size: 0.8rem;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: var(--text);
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-sm:hover {
+      background: #f8fafc;
+    }
+
+    .btn-deactivate {
+      border-color: #fca5a5;
+      color: var(--danger);
+      background: #fff5f5;
+    }
+
+    .btn-deactivate:hover {
+      background: #fee2e2;
+    }
+
+    .badge.inactive {
+      background: #fee2e2;
+      color: var(--danger);
+    }
+
+    /* Simple Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-box {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 1.5rem;
+      width: 100%;
+      max-width: 420px;
+      border: 1px solid var(--border);
+    }
+
+    .modal-box h2 {
+      font-size: 1.15rem;
+      margin-bottom: 1rem;
+      color: var(--primary);
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.6rem;
+      margin-top: 1rem;
+    }
+
+    .btn-cancel {
+      background: #e2e8f0;
+      color: var(--text);
+      border: none;
+      padding: 0.55rem 0.9rem;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-save {
+      background: var(--accent);
+      color: #ffffff;
+      border: none;
+      padding: 0.55rem 0.95rem;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-layout">
+    <!-- External #00a8e8 Sidebar Loads Here -->
+    <div id="sidebar-container"></div>
+
+    <main class="main-content">
+      <div class="breadcrumb">Administrator / Employee Management</div>
+
+      <div class="page-header">
+        <div>
+          <h1>Employee Management</h1>
+          <p>Manage water district staff accounts, role assignments, activation status, and password resets.</p>
+        </div>
+        <button type="button" class="btn-primary-outline" id="openAddModalBtn">
+          <span>+</span>
+          <span>Add Employee</span>
+        </button>
+      </div>
+
+      <div class="toolbar-card">
+        <input
+          type="text"
+          id="employeeSearch"
+          class="search-box"
+          placeholder="Search by ID, name, or role..."
+        />
+
+        <div class="role-tabs" id="roleTabs">
+          <button type="button" class="role-tab active" data-role="All">All Roles</button>
+          <button type="button" class="role-tab" data-role="Admin">Admin</button>
+          <button type="button" class="role-tab" data-role="Cashier">Cashier</button>
+          <button type="button" class="role-tab" data-role="Meter Reader">Meter Reader</button>
+          <button type="button" class="role-tab" data-role="Customer Service">Customer Service</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>Staff ID</th>
+              <th>Employee Name</th>
+              <th>Role</th>
+              <th>Status</th>
+              <th>Last Password Reset</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="employeeTableBody"></tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+
+  <!-- Add / Edit Employee Modal -->
+  <div class="modal-backdrop" id="employeeModal">
+    <div class="modal-box">
+      <h2 id="modalTitle">Add Employee</h2>
+      <form id="employeeForm">
+        <input type="hidden" id="editingIndex" />
+
+        <div class="form-group">
+          <label for="staffId">Staff ID</label>
+          <input type="text" id="staffId" placeholder="e.g. EMP-003" required />
+        </div>
+
+        <div class="form-group">
+          <label for="employeeName">Employee Name</label>
+          <input type="text" id="employeeName" placeholder="Full name" required />
+        </div>
+
+        <div class="form-group">
+          <label for="employeeRole">Role</label>
+          <select id="employeeRole" required>
+            <option value="Admin">Admin</option>
+            <option value="Cashier">Cashier</option>
+            <option value="Meter Reader">Meter Reader</option>
+            <option value="Customer Service">Customer Service</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="employeeStatus">Status</label>
+          <select id="employeeStatus">
+            <option value="Active">Active</option>
+            <option value="Inactive">Inactive</option>
+          </select>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" id="closeModalBtn">Cancel</button>
+          <button type="submit" class="btn-save">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="js/app.js"></script>
+  <script src="js/employees.js"></script>
+</body>
+</html>

@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAWASA - Payment History &amp; Collections</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/sidebar.css" />
+  <style>
+    .breadcrumb {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 0.75rem;
+    }
+
+    .page-header {
+      margin-bottom: 1.25rem;
+    }
+
+    .page-header h1 {
+      font-size: 1.65rem;
+      color: var(--text);
+      margin-bottom: 0.25rem;
+    }
+
+    .page-header p {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .filter-pill-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      background: #cffafe;
+      border: 1px solid #a5f3fc;
+      padding: 0.3rem;
+      border-radius: 8px;
+      margin-bottom: 1.25rem;
+      flex-wrap: wrap;
+    }
+
+    .history-tab {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text);
+      padding: 0.4rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .history-tab.active {
+      background: #ffffff;
+      border-color: #cbd5e1;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .history-card {
+      background: var(--card);
+      border: 1px solid #cbd5e1;
+      border-radius: 14px;
+      padding: 1.5rem;
+    }
+
+    .history-search {
+      width: 100%;
+      max-width: 340px;
+      padding: 0.65rem 0.9rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .history-table-wrap {
+      overflow-x: auto;
+    }
+
+    .history-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 0;
+    }
+
+    .history-table th {
+      background: transparent;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.9rem;
+      padding: 0.9rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .history-table td {
+      padding: 1rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+      font-size: 0.9rem;
+    }
+
+    .amount-cell {
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .amount-main {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #dc2626;
+      line-height: 1.2;
+    }
+
+    .amount-sub {
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .btn-duplicate {
+      background: #ffffff;
+      color: var(--text);
+      border: 1px solid #94a3b8;
+      border-radius: 7px;
+      padding: 0.5rem 0.9rem;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      white-space: nowrap;
+    }
+
+    .btn-duplicate:hover {
+      background: #f8fafc;
+      border-color: var(--accent);
+    }
+
+    /* Duplicate Receipt Modal */
+    .receipt-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.5);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      z-index: 60;
+    }
+
+    .receipt-backdrop.open {
+      display: flex;
+    }
+
+    .receipt-modal {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 1.5rem;
+      width: 100%;
+      max-width: 440px;
+      border: 1px solid var(--border);
+    }
+
+    .receipt-modal h2 {
+      font-size: 1.15rem;
+      color: var(--primary);
+      margin-bottom: 0.25rem;
+    }
+
+    .receipt-dup-tag {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      background: #e0f2fe;
+      color: #0369a1;
+      padding: 0.15rem 0.5rem;
+      border-radius: 5px;
+      margin-bottom: 0.9rem;
+    }
+
+    .receipt-lines {
+      border-top: 1px dashed #cbd5e1;
+      border-bottom: 1px dashed #cbd5e1;
+      padding: 0.85rem 0;
+      margin-bottom: 1rem;
+      font-size: 0.88rem;
+      display: grid;
+      gap: 0.45rem;
+    }
+
+    .receipt-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .receipt-modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.6rem;
+    }
+
+    .btn-close-receipt {
+      background: #e2e8f0;
+      color: var(--text);
+      border: none;
+      padding: 0.55rem 0.9rem;
+      border-radius: 7px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-print-receipt {
+      background: var(--accent);
+      color: #ffffff;
+      border: none;
+      padding: 0.55rem 1rem;
+      border-radius: 7px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-layout">
+    <!-- External #00a8e8 Sidebar Loads Here -->
+    <div id="sidebar-container"></div>
+
+    <main class="main-content">
+      <div class="breadcrumb">Cashiering/Payment History</div>
+
+      <div class="page-header">
+        <h1>Payment History &amp; Collections</h1>
+        <p>Search official receipts, reprint duplicate receipts, review daily collections, and inspect unpaid balances.</p>
+      </div>
+
+      <div class="filter-pill-bar" id="historyTabs">
+        <button type="button" class="history-tab active" data-tab="receipt-search">Receipt Search</button>
+        <button type="button" class="history-tab" data-tab="today-collections">Today Collections</button>
+        <button type="button" class="history-tab" data-tab="partial-payment">Partial Payment</button>
+      </div>
+
+      <section class="history-card">
+        <input
+          type="text"
+          id="historySearchInput"
+          class="history-search"
+          placeholder="Search receipt no., customer, or bill..."
+        />
+
+        <div class="history-table-wrap">
+          <table class="history-table">
+            <thead>
+              <tr>
+                <th>Receipt No.</th>
+                <th>Customer</th>
+                <th>Bills Covered</th>
+                <th>Method</th>
+                <th>Payment Date</th>
+                <th>Cashier</th>
+                <th style="text-align: right;">Amount Paid</th>
+                <th style="text-align: right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Duplicate Official Receipt Modal -->
+  <div class="receipt-backdrop" id="duplicateReceiptModal">
+    <div class="receipt-modal">
+      <h2>SAWASA Official Receipt</h2>
+      <span class="receipt-dup-tag">Duplicate Copy</span>
+      <div class="receipt-lines" id="receiptModalBody"></div>
+      <div class="receipt-modal-actions">
+        <button type="button" class="btn-close-receipt" id="closeReceiptModalBtn">Close</button>
+        <button type="button" class="btn-print-receipt" onclick="window.print()">Print Receipt</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/app.js"></script>
+  <script src="js/payment-history.js"></script>
+</body>
+</html>

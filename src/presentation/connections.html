@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAWASA - Water Connection Applications</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/sidebar.css" />
+  <style>
+    .breadcrumb {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 0.75rem;
+    }
+
+    .page-header {
+      margin-bottom: 1.25rem;
+    }
+
+    .page-header h1 {
+      font-size: 1.65rem;
+      color: var(--text);
+      margin-bottom: 0.25rem;
+    }
+
+    .page-header p {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .top-action-buttons {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+      margin-bottom: 1.25rem;
+      flex-wrap: wrap;
+    }
+
+    .btn-reconnection {
+      background: #ffffff;
+      color: var(--text);
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 0.65rem 1.1rem;
+      font-size: 0.92rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .btn-reconnection:hover {
+      background: #f8fafc;
+      border-color: var(--accent);
+    }
+
+    .btn-new-app {
+      background: #00d2ff;
+      color: #06223b;
+      border: 1px solid #00b8e6;
+      border-radius: 8px;
+      padding: 0.65rem 1.15rem;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .btn-new-app:hover {
+      background: #00b8e6;
+    }
+
+    .apps-card {
+      background: var(--card);
+      border: 1px solid #cbd5e1;
+      border-radius: 14px;
+      padding: 1.35rem 1.5rem;
+    }
+
+    .apps-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+      flex-wrap: wrap;
+    }
+
+    .apps-toolbar-left {
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+      flex-wrap: wrap;
+      flex: 1;
+    }
+
+    .apps-search {
+      width: 100%;
+      max-width: 310px;
+      padding: 0.6rem 0.9rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 0.9rem;
+    }
+
+    .type-pill-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      background: #cffafe;
+      border: 1px solid #a5f3fc;
+      padding: 0.3rem;
+      border-radius: 8px;
+    }
+
+    .type-pill {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text);
+      padding: 0.38rem 0.85rem;
+      border-radius: 6px;
+      font-size: 0.86rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .type-pill.active {
+      background: #ffffff;
+      border-color: #cbd5e1;
+      font-weight: 600;
+    }
+
+    .apps-count-label {
+      font-size: 0.88rem;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .apps-table-wrap {
+      overflow-x: auto;
+    }
+
+    .apps-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 0;
+    }
+
+    .apps-table th {
+      background: #e5e7eb;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.88rem;
+      padding: 0.8rem 0.85rem;
+      border-bottom: 1px solid #cbd5e1;
+      white-space: nowrap;
+    }
+
+    .apps-table td {
+      padding: 0.85rem 0.85rem;
+      border-bottom: 1px solid #cbd5e1;
+      vertical-align: middle;
+      font-size: 0.86rem;
+    }
+
+    .cell-strong {
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .cell-small {
+      font-size: 0.78rem;
+      color: var(--text);
+      line-height: 1.35;
+      margin-top: 2px;
+    }
+
+    .fee-paid {
+      color: #2563eb;
+      font-weight: 600;
+      font-size: 0.78rem;
+      margin-top: 2px;
+    }
+
+    .fee-unpaid {
+      color: #d97706;
+      font-weight: 600;
+      font-size: 0.78rem;
+      margin-top: 2px;
+    }
+
+    .app-status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.25rem 0.6rem;
+      border-radius: 5px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .status-pending {
+      background: #fffbeb;
+      border: 1px solid #f59e0b;
+      color: #b45309;
+    }
+
+    .status-inspection {
+      background: #fffbeb;
+      border: 1px solid #f59e0b;
+      color: #b45309;
+    }
+
+    .status-approved {
+      background: #f0fdf4;
+      border: 1px solid #22c55e;
+      color: #15803d;
+    }
+
+    .btn-update-install {
+      background: #ffffff;
+      color: var(--text);
+      border: 1px solid #94a3b8;
+      border-radius: 6px;
+      padding: 0.4rem 0.75rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      white-space: nowrap;
+    }
+
+    .btn-update-install:hover {
+      background: #f8fafc;
+      border-color: var(--accent);
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      z-index: 60;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .app-modal {
+      background: #ffffff;
+      border: 1px solid #94a3b8;
+      border-radius: 14px;
+      padding: 1.65rem 1.85rem;
+      width: 100%;
+      max-width: 540px;
+      max-height: 92vh;
+      overflow-y: auto;
+      box-shadow: 0 18px 38px rgba(0, 0, 0, 0.18);
+    }
+
+    .app-modal h2 {
+      font-size: 1.2rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 0.3rem;
+    }
+
+    .modal-subtitle {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 1.15rem;
+    }
+
+    .modal-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.85rem 1rem;
+    }
+
+    .modal-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.85rem 0.85rem;
+    }
+
+    .app-modal .form-group {
+      margin-bottom: 0.9rem;
+    }
+
+    .app-modal input,
+    .app-modal select,
+    .app-modal textarea {
+      border-radius: 8px;
+      padding: 0.58rem 0.75rem;
+      border: 1px solid #94a3b8;
+      font-size: 0.9rem;
+      width: 100%;
+    }
+
+    .app-modal textarea {
+      min-height: 82px;
+      resize: vertical;
+    }
+
+    .fee-notice-box {
+      border: 1px solid #94a3b8;
+      border-radius: 8px;
+      padding: 0.7rem 0.9rem;
+      font-size: 0.86rem;
+      font-weight: 500;
+      color: var(--text);
+      background: #f8fafc;
+      margin-bottom: 0.95rem;
+    }
+
+    .modal-footer-btns {
+      display: flex;
+      justify-content: center;
+      gap: 0.85rem;
+      margin-top: 1.1rem;
+    }
+
+    .btn-modal-cancel {
+      background: #ffffff;
+      color: var(--text);
+      border: 1px solid #94a3b8;
+      border-radius: 8px;
+      padding: 0.55rem 1.15rem;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .btn-modal-save {
+      background: var(--accent);
+      color: #ffffff;
+      border: 1px solid #0284c7;
+      border-radius: 8px;
+      padding: 0.55rem 1.2rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-modal-save:hover {
+      background: #0284c7;
+    }
+
+    @media (max-width: 768px) {
+      .modal-grid-2,
+      .modal-grid-3 {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-layout">
+    <!-- External #00a8e8 Sidebar Loads Here -->
+    <div id="sidebar-container"></div>
+
+    <main class="main-content">
+      <div class="breadcrumb">Customer Service/Connection Applications</div>
+
+      <div class="page-header">
+        <h1>Water Connection Applications</h1>
+        <p>Accept new service applications, track inspection &amp; installation details, and process reconnection requests.</p>
+      </div>
+
+      <div class="top-action-buttons">
+        <button type="button" class="btn-reconnection" id="openReconnectionBtn">
+          <span>↻</span>
+          <span>Reconnection Request</span>
+        </button>
+
+        <button type="button" class="btn-new-app" id="openNewAppBtn">
+          <span>+</span>
+          <span>New Application</span>
+        </button>
+      </div>
+
+      <section class="apps-card">
+        <div class="apps-toolbar">
+          <div class="apps-toolbar-left">
+            <input
+              type="text"
+              id="appSearchInput"
+              class="apps-search"
+              placeholder="Search app no., applicant, zone, or meter..."
+            />
+
+            <div class="type-pill-bar" id="appTypeTabs">
+              <button type="button" class="type-pill active" data-type="All">All</button>
+              <button type="button" class="type-pill" data-type="New Connection">New</button>
+              <button type="button" class="type-pill" data-type="Reconnection">Reconnections</button>
+            </div>
+          </div>
+
+          <div class="apps-count-label" id="appsCountDisplay">0 applications</div>
+        </div>
+
+        <div class="apps-table-wrap">
+          <table class="apps-table">
+            <thead>
+              <tr>
+                <th>App No.</th>
+                <th>Type</th>
+                <th>Applicant &amp; Location</th>
+                <th>Installation Details</th>
+                <th>Service Fee</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="applicationsTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal 1: Update / Install Application -->
+  <div class="modal-backdrop" id="updateAppModal">
+    <div class="app-modal">
+      <h2 id="updateModalTitle">Update Application (APP-2026-0001)</h2>
+      <div class="modal-subtitle" id="updateModalSubtitle">Customer Name · New Connection</div>
+
+      <form id="updateAppForm">
+        <input type="hidden" id="updateAppIndex" />
+
+        <div class="modal-grid-2">
+          <div class="form-group">
+            <label for="updStatus">Application Status</label>
+            <select id="updStatus" required>
+              <option value="Pending">Pending Review</option>
+              <option value="Inspection">Inspection</option>
+              <option value="Approved">Approved</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="updInspector">Inspector / Technician</label>
+            <input type="text" id="updInspector" placeholder="e.g. Engr. R. Magno" />
+          </div>
+        </div>
+
+        <div class="modal-grid-3">
+          <div class="form-group">
+            <label for="updMeterNo">Assigned Meter No.</label>
+            <input type="text" id="updMeterNo" placeholder="e.g. MTR-51289" />
+          </div>
+
+          <div class="form-group">
+            <label for="updPipeSize">Pipe Size</label>
+            <input type="text" id="updPipeSize" placeholder="e.g. 1/2 inch" />
+          </div>
+
+          <div class="form-group">
+            <label for="updInitialReading">Initial Reading</label>
+            <input type="number" min="0" id="updInitialReading" placeholder="0" />
+          </div>
+        </div>
+
+        <div class="modal-grid-2">
+          <div class="form-group">
+            <label for="updInstallDate">Installation Date</label>
+            <input type="date" id="updInstallDate" />
+          </div>
+
+          <div class="form-group">
+            <label for="updFeeStatus">Service Fee Status</label>
+            <select id="updFeeStatus">
+              <option value="Unpaid">Unpaid</option>
+              <option value="Paid">Paid</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="updRemarks">Inspection &amp; Installation Remarks</label>
+          <textarea id="updRemarks" placeholder="Enter inspection findings or installation notes..."></textarea>
+        </div>
+
+        <div class="modal-footer-btns">
+          <button type="button" class="btn-modal-cancel" id="cancelUpdateModalBtn">Cancel</button>
+          <button type="submit" class="btn-modal-save">Save Application</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 2: Process Reconnection Request -->
+  <div class="modal-backdrop" id="reconnectionModal">
+    <div class="app-modal">
+      <h2>Process Reconnection Request</h2>
+      <p class="modal-subtitle">Select a disconnected customer account to initiate service reconnection.</p>
+
+      <form id="reconnectionForm">
+        <div class="form-group">
+          <label for="reconCustomerSelect">Select Disconnected Customer</label>
+          <select id="reconCustomerSelect" required></select>
+        </div>
+
+        <div class="fee-notice-box">
+          Standard Reconnection Fee: <strong>₱500.00</strong>
+        </div>
+
+        <div class="form-group">
+          <label for="reconRemarks">Remarks</label>
+          <textarea id="reconRemarks" placeholder="Reason for disconnection / payment clearance notes..."></textarea>
+        </div>
+
+        <div class="modal-footer-btns">
+          <button type="button" class="btn-modal-cancel" id="cancelReconModalBtn">Cancel</button>
+          <button type="submit" class="btn-modal-save">Save Application</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 3: New Connection Application -->
+  <div class="modal-backdrop" id="newApplicationModal">
+    <div class="app-modal">
+      <h2>New Water Connection Application</h2>
+      <p class="modal-subtitle">Register a new service connection request for site inspection and meter installation.</p>
+
+      <form id="newApplicationForm">
+        <div class="form-group">
+          <label for="newApplicantName">Applicant Full Name</label>
+          <input type="text" id="newApplicantName" placeholder="Full name or business entity" required />
+        </div>
+
+        <div class="form-group">
+          <label for="newInstallAddress">Installation Address</label>
+          <input type="text" id="newInstallAddress" placeholder="Street / Purok / Barangay" required />
+        </div>
+
+        <div class="form-group">
+          <label for="newServiceZone">Service Zone</label>
+          <select id="newServiceZone" required>
+            <option value="Zone A - Poblacion">Zone A - Poblacion</option>
+            <option value="Zone B - San Isidro">Zone B - San Isidro</option>
+            <option value="Zone C - Libertad">Zone C - Libertad</option>
+          </select>
+        </div>
+
+        <div class="modal-grid-3">
+          <div class="form-group">
+            <label for="newPhone">Phone</label>
+            <input type="text" id="newPhone" placeholder="09XXXXXXXXX" required />
+          </div>
+
+          <div class="form-group">
+            <label for="newEmail">Email</label>
+            <input type="email" id="newEmail" placeholder="name@example.com" />
+          </div>
+
+          <div class="form-group">
+            <label for="newPipeSize">Requested Pipe</label>
+            <select id="newPipeSize" required>
+              <option value="1/2 inch">1/2 inch</option>
+              <option value="3/4 inch">3/4 inch</option>
+              <option value="1 inch">1 inch</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="newAppRemarks">Inspection &amp; Installation Remarks</label>
+          <textarea id="newAppRemarks" placeholder="Landmark, preferred inspection schedule, or notes..."></textarea>
+        </div>
+
+        <div class="modal-footer-btns">
+          <button type="button" class="btn-modal-cancel" id="cancelNewAppModalBtn">Cancel</button>
+          <button type="submit" class="btn-modal-save">Save Application</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="js/app.js"></script>
+  <script src="js/connections.js"></script>
+</body>
+</html>

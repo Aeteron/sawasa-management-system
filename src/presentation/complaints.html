@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAWASA - Complaints &amp; Service Inquiries</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/sidebar.css" />
+  <style>
+    .breadcrumb {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 0.75rem;
+    }
+
+    .page-header {
+      margin-bottom: 1.25rem;
+    }
+
+    .page-header h1 {
+      font-size: 1.65rem;
+      color: var(--text);
+      margin-bottom: 0.25rem;
+    }
+
+    .page-header p {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .btn-log-complaint {
+      background: #00d2ff;
+      color: #06223b;
+      border: 1px solid #00b8e6;
+      border-radius: 8px;
+      padding: 0.65rem 1.2rem;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .btn-log-complaint:hover {
+      background: #00b8e6;
+    }
+
+    .complaints-card {
+      background: var(--card);
+      border: 1px solid #cbd5e1;
+      border-radius: 14px;
+      padding: 1.35rem 1.5rem;
+    }
+
+    .complaints-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+      flex-wrap: wrap;
+    }
+
+    .complaint-search {
+      flex: 1;
+      min-width: 220px;
+      max-width: 290px;
+      padding: 0.6rem 0.9rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 0.9rem;
+    }
+
+    .status-pill-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      background: #cffafe;
+      border: 1px solid #a5f3fc;
+      padding: 0.3rem;
+      border-radius: 8px;
+      flex-wrap: wrap;
+    }
+
+    .status-pill-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text);
+      padding: 0.38rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .status-pill-btn.active {
+      background: #ffffff;
+      border-color: #cbd5e1;
+      font-weight: 600;
+    }
+
+    .category-filter-select {
+      padding: 0.58rem 0.9rem;
+      border: 1px solid #94a3b8;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      background: #ffffff;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .complaints-table-wrap {
+      overflow-x: auto;
+    }
+
+    .complaints-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 0;
+    }
+
+    .complaints-table th {
+      background: #e5e7eb;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.86rem;
+      padding: 0.8rem 0.8rem;
+      border-bottom: 1px solid #cbd5e1;
+      white-space: nowrap;
+    }
+
+    .complaints-table td {
+      padding: 0.85rem 0.8rem;
+      border-bottom: 1px solid #cbd5e1;
+      vertical-align: middle;
+      font-size: 0.86rem;
+    }
+
+    .cell-strong {
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .cell-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 2px;
+      line-height: 1.35;
+    }
+
+    .ticket-status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.25rem 0.6rem;
+      border-radius: 5px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .st-open,
+    .st-progress {
+      background: #fffbeb;
+      border: 1px solid #f59e0b;
+      color: #b45309;
+    }
+
+    .st-resolved {
+      background: #f0fdf4;
+      border: 1px solid #22c55e;
+      color: #15803d;
+    }
+
+    .st-closed {
+      background: #f1f5f9;
+      border: 1px solid #94a3b8;
+      color: #475569;
+    }
+
+    .btn-update-ticket {
+      background: #ffffff;
+      color: var(--text);
+      border: 1px solid #94a3b8;
+      border-radius: 6px;
+      padding: 0.4rem 0.75rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      white-space: nowrap;
+    }
+
+    .btn-update-ticket:hover {
+      background: #f8fafc;
+      border-color: var(--accent);
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      z-index: 60;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .ticket-modal {
+      background: #ffffff;
+      border: 1px solid #94a3b8;
+      border-radius: 14px;
+      padding: 1.65rem 1.85rem;
+      width: 100%;
+      max-width: 530px;
+      max-height: 92vh;
+      overflow-y: auto;
+      box-shadow: 0 18px 38px rgba(0, 0, 0, 0.18);
+    }
+
+    .ticket-modal h2 {
+      font-size: 1.2rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 0.25rem;
+    }
+
+    .modal-sub {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 1.15rem;
+    }
+
+    .modal-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.85rem 1rem;
+    }
+
+    .ticket-modal .form-group {
+      margin-bottom: 0.85rem;
+    }
+
+    .ticket-modal input,
+    .ticket-modal select,
+    .ticket-modal textarea {
+      border-radius: 8px;
+      padding: 0.58rem 0.75rem;
+      border: 1px solid #94a3b8;
+      font-size: 0.9rem;
+      width: 100%;
+    }
+
+    .ticket-modal textarea {
+      min-height: 82px;
+      resize: vertical;
+    }
+
+    .modal-footer-btns {
+      display: flex;
+      justify-content: center;
+      gap: 0.85rem;
+      margin-top: 1.1rem;
+    }
+
+    .btn-modal-cancel {
+      background: #ffffff;
+      color: var(--text);
+      border: 1px solid #94a3b8;
+      border-radius: 8px;
+      padding: 0.55rem 1.15rem;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .btn-modal-save {
+      background: var(--accent);
+      color: #ffffff;
+      border: 1px solid #0284c7;
+      border-radius: 8px;
+      padding: 0.55rem 1.2rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-modal-save:hover {
+      background: #0284c7;
+    }
+
+    @media (max-width: 768px) {
+      .modal-grid-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-layout">
+    <!-- External #00a8e8 Sidebar Loads Here -->
+    <div id="sidebar-container"></div>
+
+    <main class="main-content">
+      <div class="breadcrumb">Customer Service/Complaints &amp; Inquiries</div>
+
+      <div class="page-header">
+        <h1>Complaints &amp; Service Inquiries</h1>
+        <p>Log water leaks, low water pressure reports, billing inquiries, track status, and document resolution actions.</p>
+      </div>
+
+      <button type="button" class="btn-log-complaint" id="openLogComplaintBtn">
+        <span>+</span>
+        <span>Log Complaint / Report</span>
+      </button>
+
+      <section class="complaints-card">
+        <div class="complaints-toolbar">
+          <input
+            type="text"
+            id="complaintSearchInput"
+            class="complaint-search"
+            placeholder="Search ticket no., reporter, zone, or team..."
+          />
+
+          <div class="status-pill-bar" id="complaintStatusTabs">
+            <button type="button" class="status-pill-btn active" data-status="All">All</button>
+            <button type="button" class="status-pill-btn" data-status="Open">Open</button>
+            <button type="button" class="status-pill-btn" data-status="In Progress">In Progress</button>
+            <button type="button" class="status-pill-btn" data-status="Resolved">Resolved</button>
+            <button type="button" class="status-pill-btn" data-status="Closed">Closed</button>
+          </div>
+
+          <select id="complaintCategoryFilter" class="category-filter-select">
+            <option value="All">All Categories</option>
+            <option value="Low Water Pressure">Low Water Pressure</option>
+            <option value="Water Leak Report">Water Leak Report</option>
+            <option value="Meter Issue">Meter Issue</option>
+            <option value="Billing Inquiry">Billing Inquiry</option>
+          </select>
+        </div>
+
+        <div class="complaints-table-wrap">
+          <table class="complaints-table">
+            <thead>
+              <tr>
+                <th>Ticket No.</th>
+                <th>Category &amp; Severity</th>
+                <th>Reporter &amp; Zone</th>
+                <th>Issue &amp; Resolution</th>
+                <th>Assigned Team</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="complaintsTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal 1: Log Customer Complaint or Inquiry -->
+  <div class="modal-backdrop" id="logComplaintModal">
+    <div class="ticket-modal">
+      <h2>Log Customer Complaint or Inquiry</h2>
+      <p class="modal-sub">Record a new service ticket and assign a dispatch team.</p>
+
+      <form id="logComplaintForm">
+        <div class="form-group">
+          <label for="linkCustomerSelect">Link Existing Customer (Optional)</label>
+          <select id="linkCustomerSelect"></select>
+        </div>
+
+        <div class="modal-grid-2">
+          <div class="form-group">
+            <label for="logReporterName">Reporter Name</label>
+            <input type="text" id="logReporterName" placeholder="Full name" required />
+          </div>
+
+          <div class="form-group">
+            <label for="logContactPhone">Contact Phone</label>
+            <input type="text" id="logContactPhone" placeholder="09XXXXXXXXX" required />
+          </div>
+        </div>
+
+        <div class="modal-grid-2">
+          <div class="form-group">
+            <label for="logAddressSite">Address / Site</label>
+            <input type="text" id="logAddressSite" placeholder="Street / Purok" required />
+          </div>
+
+          <div class="form-group">
+            <label for="logZoneSelect">Zone</label>
+            <select id="logZoneSelect" required>
+              <option value="Zone A - Poblacion">Zone A - Poblacion</option>
+              <option value="Zone B - San Isidro">Zone B - San Isidro</option>
+              <option value="Zone C - Libertad">Zone C - Libertad</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="modal-grid-2">
+          <div class="form-group">
+            <label for="logCategorySelect">Category</label>
+            <select id="logCategorySelect" required>
+              <option value="Water Leak Report">Water Leak Report</option>
+              <option value="Low Water Pressure">Low Water Pressure</option>
+              <option value="Meter Issue">Meter Issue</option>
+              <option value="Billing Inquiry">Billing Inquiry</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="logSeveritySelect">Severity</label>
+            <select id="logSeveritySelect" required>
+              <option value="low priority">Low Priority</option>
+              <option value="high priority">High Priority</option>
+              <option value="urgent priority">Urgent Priority</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="logLeakDetails">Specific Water Leak Location / Landmarks</label>
+          <textarea
+            id="logLeakDetails"
+            placeholder="Describe the issue, leak location, or billing inquiry..."
+            required
+          ></textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="logDispatchTeam">Assign Dispatch Team</label>
+          <input
+            type="text"
+            id="logDispatchTeam"
+            placeholder="e.g. Maintenance Crew Alpha, Distribution Engineering"
+            required
+          />
+        </div>
+
+        <div class="modal-footer-btns">
+          <button type="button" class="btn-modal-cancel" id="cancelLogModalBtn">Cancel</button>
+          <button type="submit" class="btn-modal-save">Log Complaint Ticket</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 2: Update Ticket -->
+  <div class="modal-backdrop" id="updateTicketModal">
+    <div class="ticket-modal">
+      <h2 id="updateTicketTitle">Update Ticket (CMP-2026-0001)</h2>
+      <div class="modal-sub" id="updateTicketSubtitle">Category · Reporter Name</div>
+
+      <form id="updateTicketForm">
+        <input type="hidden" id="updateTicketIndex" />
+
+        <div class="modal-grid-2">
+          <div class="form-group">
+            <label for="updTicketCategory">Category</label>
+            <select id="updTicketCategory" required>
+              <option value="Low Water Pressure">Low Water Pressure</option>
+              <option value="Water Leak Report">Water Leak Report</option>
+              <option value="Meter Issue">Meter Issue</option>
+              <option value="Billing Inquiry">Billing Inquiry</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="updTicketSeverity">Severity</label>
+            <select id="updTicketSeverity" required>
+              <option value="low priority">Low Priority</option>
+              <option value="high priority">High Priority</option>
+              <option value="urgent priority">Urgent Priority</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="modal-grid-2">
+          <div class="form-group">
+            <label for="updTicketStatus">Ticket Status</label>
+            <select id="updTicketStatus" required>
+              <option value="Open">Open</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Resolved">Resolved</option>
+              <option value="Closed">Closed</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="updTicketTeam">Assigned Team</label>
+            <input type="text" id="updTicketTeam" required />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="updTicketDetails">Specific Water Leak Location / Resolution Notes</label>
+          <textarea id="updTicketDetails" required></textarea>
+        </div>
+
+        <div class="modal-footer-btns">
+          <button type="button" class="btn-modal-cancel" id="cancelUpdateTicketBtn">Cancel</button>
+          <button type="submit" class="btn-modal-save">Save Update</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="js/app.js"></script>
+  <script src="js/complaints.js"></script>
+</body>
+</html>

@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAWASA - Customer Management</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/sidebar.css" />
+  <style>
+    .breadcrumb {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 0.75rem;
+    }
+
+    .page-header {
+      margin-bottom: 1.5rem;
+    }
+
+    .page-header h1 {
+      font-size: 1.65rem;
+      color: var(--text);
+      margin-bottom: 0.25rem;
+    }
+
+    .page-header p {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    /* Summary Cards Layout matching screenshot */
+    .member-stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 1.25rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .stat-box-large {
+      background: var(--card);
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 1.25rem 1.4rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .stat-box-large h3 {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 0.2rem;
+    }
+
+    .stat-box-large .stat-sub {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-bottom: 0.85rem;
+    }
+
+    .stat-box-large .stat-num {
+      font-size: 1.85rem;
+      font-weight: 700;
+      color: #000000;
+      padding-left: 0.85rem;
+    }
+
+    .stat-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .stat-box-compact {
+      background: var(--card);
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 0.85rem 1.25rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex: 1;
+    }
+
+    .stat-box-compact span {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .stat-box-compact strong {
+      font-size: 1.45rem;
+      font-weight: 700;
+      color: #000000;
+    }
+
+    /* Directory Card */
+    .directory-card {
+      background: var(--card);
+      border: 1px solid #cbd5e1;
+      border-radius: 14px;
+      padding: 1.5rem;
+    }
+
+    .directory-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+      flex-wrap: wrap;
+    }
+
+    .toolbar-left {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+      flex: 1;
+      flex-wrap: wrap;
+    }
+
+    .member-search {
+      width: 100%;
+      max-width: 310px;
+      padding: 0.6rem 0.9rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 0.9rem;
+    }
+
+    .status-select {
+      padding: 0.6rem 0.95rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      background: #ffffff;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .toolbar-right {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .btn-add-member {
+      background: #026aa7;
+      color: #ffffff;
+      border: none;
+      border-radius: 7px;
+      padding: 0.55rem 1rem;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+
+    .btn-add-member:hover {
+      background: #015485;
+    }
+
+    .btn-more {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      width: 34px;
+      height: 34px;
+      font-weight: 700;
+      cursor: pointer;
+      color: var(--text);
+    }
+
+    .member-table-wrap {
+      overflow-x: auto;
+    }
+
+    .member-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 0;
+    }
+
+    .member-table th {
+      background: #e5e7eb;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.88rem;
+      padding: 0.8rem 0.9rem;
+      border-bottom: 1px solid #cbd5e1;
+    }
+
+    .member-table tbody tr {
+      cursor: pointer;
+      transition: background-color 0.12s ease;
+    }
+
+    .member-table tbody tr:hover {
+      background-color: #f1f5f9;
+    }
+
+    .member-table td {
+      padding: 0.85rem 0.9rem;
+      border-bottom: 1px solid #cbd5e1;
+      font-size: 0.88rem;
+      font-weight: 500;
+    }
+
+    .status-text-active {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .status-text-inactive {
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .status-text-disconnected {
+      color: var(--danger);
+      font-weight: 600;
+    }
+
+    /* Selected Member Detail View */
+    .member-detail-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+      flex-wrap: wrap;
+    }
+
+    .btn-back-members {
+      background: transparent;
+      border: none;
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--text);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+
+    .btn-back-members:hover {
+      color: var(--primary);
+    }
+
+    .selected-member-title {
+      font-size: 1.45rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .member-kpi-row {
+      display: flex;
+      gap: 1.25rem;
+      margin-bottom: 1.75rem;
+      flex-wrap: wrap;
+    }
+
+    .member-kpi-card {
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 1.15rem 1.5rem;
+      min-width: 240px;
+      background: #ffffff;
+    }
+
+    .kpi-top {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .kpi-top span.kpi-label {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .pill-pending {
+      font-size: 0.72rem;
+      color: #dc2626;
+      border: 1px solid #fca5a5;
+      background: #fff5f5;
+      padding: 0.1rem 0.55rem;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+
+    .kpi-due-amount {
+      font-size: 1.55rem;
+      font-weight: 700;
+      color: #dc2626;
+      padding-left: 1.5rem;
+    }
+
+    .kpi-status-value {
+      font-size: 1.55rem;
+      font-weight: 700;
+      color: #16a34a;
+      padding-left: 1.5rem;
+    }
+
+    .billing-history-box {
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .billing-history-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      padding: 0.95rem 1.25rem;
+      background: #ffffff;
+      border-bottom: 1px solid #cbd5e1;
+      flex-wrap: wrap;
+    }
+
+    .billing-history-head h3 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .invoice-search {
+      padding: 0.5rem 0.85rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      min-width: 220px;
+    }
+
+    .inv-badge-due {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      border: 1px solid #ef4444;
+      background: #fef2f2;
+      color: #dc2626;
+      padding: 0.2rem 0.55rem;
+      border-radius: 5px;
+      font-size: 0.76rem;
+      font-weight: 600;
+    }
+
+    .inv-badge-paid {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      border: 1px solid #22c55e;
+      background: #f0fdf4;
+      color: #15803d;
+      padding: 0.2rem 0.55rem;
+      border-radius: 5px;
+      font-size: 0.76rem;
+      font-weight: 600;
+    }
+
+    /* Register New Customer Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      z-index: 60;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .register-modal {
+      background: #ffffff;
+      border: 1px solid #94a3b8;
+      border-radius: 14px;
+      padding: 1.65rem 1.85rem;
+      width: 100%;
+      max-width: 560px;
+      max-height: 92vh;
+      overflow-y: auto;
+      box-shadow: 0 18px 38px rgba(0, 0, 0, 0.18);
+    }
+
+    .register-modal h2 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 0.25rem;
+    }
+
+    .register-modal .modal-sub {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 1.15rem;
+    }
+
+    .modal-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.85rem 1rem;
+    }
+
+    .modal-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.85rem 0.85rem;
+    }
+
+    .register-modal .form-group {
+      margin-bottom: 0.85rem;
+    }
+
+    .register-modal input,
+    .register-modal select {
+      border-radius: 8px;
+      padding: 0.58rem 0.75rem;
+      border: 1px solid #94a3b8;
+    }
+
+    .modal-footer-btns {
+      display: flex;
+      justify-content: center;
+      gap: 0.85rem;
+      margin-top: 1.1rem;
+    }
+
+    .btn-modal-cancel {
+      background: #ffffff;
+      color: var(--text);
+      border: 1px solid #94a3b8;
+      border-radius: 8px;
+      padding: 0.55rem 1.25rem;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .btn-modal-register {
+      background: var(--accent);
+      color: #ffffff;
+      border: 1px solid #0284c7;
+      border-radius: 8px;
+      padding: 0.55rem 1.25rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-modal-register:hover {
+      background: #0284c7;
+    }
+
+    @media (max-width: 900px) {
+      .member-stats-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .modal-grid-2,
+      .modal-grid-3 {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-layout">
+    <!-- External #00a8e8 Sidebar Loads Here -->
+    <div id="sidebar-container"></div>
+
+    <main class="main-content">
+      <div class="breadcrumb" id="customerBreadcrumb">Customer Service/Customer Management</div>
+
+      <div class="page-header" id="customerPageHeader">
+        <h1>Customer Management</h1>
+        <p>Register customers with unique account numbers, maintain connection records, and manage active, disconnected, or inactive status.</p>
+      </div>
+
+      <!-- 4 Summary Cards -->
+      <section class="member-stats-grid">
+        <div class="stat-box-large">
+          <div>
+            <h3>Total Members</h3>
+            <div class="stat-sub">Shows All registered members</div>
+          </div>
+          <div class="stat-num" id="statTotalMembers">0</div>
+        </div>
+
+        <div class="stat-box-large">
+          <div>
+            <h3>Total Active Members</h3>
+            <div class="stat-sub">Shows All active members</div>
+          </div>
+          <div class="stat-num" id="statActiveMembers">0</div>
+        </div>
+
+        <div class="stat-stack">
+          <div class="stat-box-compact">
+            <span>Total Disconnected Members</span>
+            <strong id="statDisconnectedMembers">0</strong>
+          </div>
+          <div class="stat-box-compact">
+            <span>Total Inactive Members</span>
+            <strong id="statInactiveMembers">0</strong>
+          </div>
+        </div>
+      </section>
+
+      <!-- View 1: Customer Directory List -->
+      <section class="directory-card" id="memberListView">
+        <div class="directory-toolbar">
+          <div class="toolbar-left">
+            <input
+              type="text"
+              id="memberSearchInput"
+              class="member-search"
+              placeholder="Search account ID, name, or address..."
+            />
+
+            <select id="memberStatusFilter" class="status-select">
+              <option value="All">Members Status</option>
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
+              <option value="Disconnected">Disconnected</option>
+            </select>
+          </div>
+
+          <div class="toolbar-right">
+            <button type="button" class="btn-add-member" id="openRegisterBtn">
+              <span>+</span>
+              <span>Members</span>
+            </button>
+            <button type="button" class="btn-more" title="More options">⋮</button>
+          </div>
+        </div>
+
+        <div class="member-table-wrap">
+          <table class="member-table">
+            <thead>
+              <tr>
+                <th>Account ID</th>
+                <th>First Name</th>
+                <th>Last Name</th>
+                <th>Address</th>
+                <th>Primary Contact</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="memberTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- View 2: Selected Member Profile & Billing History -->
+      <section class="directory-card" id="memberDetailView" style="display: none;">
+        <div class="member-detail-header">
+          <button type="button" class="btn-back-members" id="backToMembersBtn">
+            <span>‹</span>
+            <span>Back</span>
+          </button>
+
+          <div class="selected-member-title" id="selectedMemberFullName">Mr. May Ibana</div>
+
+          <div class="toolbar-right">
+            <button type="button" class="btn-add-member" id="openRegisterFromDetailBtn">
+              <span>+</span>
+              <span>Members</span>
+            </button>
+            <button type="button" class="btn-more" title="More options">⋮</button>
+          </div>
+        </div>
+
+        <div class="member-kpi-row">
+          <div class="member-kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">Total Due</span>
+              <span class="pill-pending" id="selectedDuePill">Pending</span>
+            </div>
+            <div class="kpi-due-amount" id="selectedTotalDue">₱ 5,000</div>
+          </div>
+
+          <div class="member-kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">Status</span>
+            </div>
+            <div class="kpi-status-value" id="selectedMemberStatus">Active</div>
+          </div>
+        </div>
+
+        <div class="billing-history-box">
+          <div class="billing-history-head">
+            <h3>Billing History</h3>
+            <input
+              type="text"
+              id="invoiceSearchInput"
+              class="invoice-search"
+              placeholder="Search Invoice"
+            />
+          </div>
+
+          <div class="member-table-wrap">
+            <table class="member-table">
+              <thead>
+                <tr>
+                  <th>Invoice #</th>
+                  <th>Amount</th>
+                  <th>Status</th>
+                  <th>Payment due on</th>
+                </tr>
+              </thead>
+              <tbody id="memberInvoicesBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Register New Customer Modal -->
+  <div class="modal-backdrop" id="registerCustomerModal">
+    <div class="register-modal">
+      <h2>Register New Customer</h2>
+      <p class="modal-sub">A unique Customer Number (LWD-YYYY-XXXX) is generated automatically upon registration.</p>
+
+      <form id="registerCustomerForm">
+        <div class="form-group">
+          <label for="regFullName">Full Name / Entity</label>
+          <input type="text" id="regFullName" placeholder="e.g. Juan Dela Cruz" required />
+        </div>
+
+        <div class="form-group">
+          <label for="regAddress">Service Address</label>
+          <input type="text" id="regAddress" placeholder="e.g. Purok-1 Poblacion, Butuan City" required />
+        </div>
+
+        <div class="modal-grid-2">
+          <div class="form-group">
+            <label for="regZone">Service Zone</label>
+            <input type="text" id="regZone" placeholder="e.g. Zone A - Poblacion" required />
+          </div>
+
+          <div class="form-group">
+            <label for="regClassification">Classification</label>
+            <select id="regClassification" required>
+              <option value="Residential">Residential</option>
+              <option value="Commercial">Commercial</option>
+              <option value="Institutional">Institutional</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="modal-grid-2">
+          <div class="form-group">
+            <label for="regPhone">Phone Number</label>
+            <input type="text" id="regPhone" placeholder="09XXXXXXXXX" required />
+          </div>
+
+          <div class="form-group">
+            <label for="regEmail">Email Address</label>
+            <input type="email" id="regEmail" placeholder="name@example.com" />
+          </div>
+        </div>
+
+        <div class="modal-grid-3">
+          <div class="form-group">
+            <label for="regMeterSerial">Meter Serial No</label>
+            <input type="text" id="regMeterSerial" placeholder="MTR-0001" required />
+          </div>
+
+          <div class="form-group">
+            <label for="regPipeSize">Pipe Size</label>
+            <input type="text" id="regPipeSize" placeholder='1/2"' required />
+          </div>
+
+          <div class="form-group">
+            <label for="regInitialReading">Initial Reading</label>
+            <input type="number" min="0" id="regInitialReading" value="0" required />
+          </div>
+        </div>
+
+        <div class="modal-footer-btns">
+          <button type="button" class="btn-modal-cancel" id="cancelRegisterBtn">Cancel</button>
+          <button type="submit" class="btn-modal-register">Register Customer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="js/app.js"></script>
+  <script src="js/customers.js"></script>
+</body>
+</html>

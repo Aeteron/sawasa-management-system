@@ -6,42 +6,372 @@
   <title>SAWASA - Dashboard</title>
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/sidebar.css" />
+  <style>
+    .dash-header {
+      margin-bottom: 1.35rem;
+    }
+
+    .dash-header h1 {
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 0.25rem;
+    }
+
+    .dash-subtitle {
+      font-size: 0.92rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    /* Top KPI Grid */
+    .dash-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1.15rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .dash-card {
+      background: var(--card);
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 1.15rem 1.35rem;
+      min-height: 128px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .dash-card-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 0.35rem;
+    }
+
+    .dash-big-num {
+      font-size: 2rem;
+      font-weight: 700;
+      color: #000000;
+      padding-left: 1.5rem;
+      line-height: 1.2;
+    }
+
+    .dash-big-peso {
+      font-size: 1.85rem;
+      font-weight: 700;
+      color: #000000;
+      line-height: 1.2;
+    }
+
+    .dash-card-meta {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 0.35rem;
+    }
+
+    .overdue-highlight {
+      color: #dc2626;
+      font-weight: 600;
+    }
+
+    /* Connection Status Donut Card */
+    .donut-card-body {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    .donut-legend {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+      font-size: 0.76rem;
+      line-height: 1.25;
+      text-align: center;
+    }
+
+    .legend-active {
+      color: #16a34a;
+      font-weight: 600;
+    }
+
+    .legend-disconnected {
+      color: #dc2626;
+      font-weight: 600;
+    }
+
+    .legend-inactive {
+      color: #64748b;
+      font-weight: 600;
+    }
+
+    /* Right Quick-Action Stack */
+    .quick-action-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 0.72rem;
+      justify-content: space-between;
+    }
+
+    .quick-action-link {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      background: var(--card);
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 0.65rem 1rem;
+      text-decoration: none;
+      color: var(--text);
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .quick-action-link:hover {
+      border-color: var(--accent);
+      background: #f8fafc;
+    }
+
+    .quick-action-label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      line-height: 1.25;
+    }
+
+    .quick-action-value {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .quick-action-arrow {
+      font-size: 0.9rem;
+      color: var(--text);
+    }
+
+    /* Chart & Monthly Table Container */
+    .analytics-shell {
+      background: var(--card);
+      border: 1px solid #cbd5e1;
+      border-radius: 14px;
+      padding: 1.4rem 1.5rem;
+    }
+
+    .chart-title {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 0.15rem;
+    }
+
+    .chart-subtitle {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 0.85rem;
+    }
+
+    .chart-canvas-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    #consumptionChart {
+      width: 100%;
+      height: 330px;
+      display: block;
+    }
+
+    .year-filter-row {
+      display: flex;
+      justify-content: flex-end;
+      margin: 0.65rem 0 1rem;
+    }
+
+    .year-select {
+      padding: 0.5rem 1.1rem;
+      border: 1px solid #94a3b8;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 500;
+      background: #ffffff;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .period-table-wrap {
+      overflow-x: auto;
+    }
+
+    .period-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 0;
+    }
+
+    .period-table th {
+      background: transparent;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.86rem;
+      padding: 0.8rem 0.75rem;
+      border-bottom: 1px solid #cbd5e1;
+      text-align: center;
+    }
+
+    .period-table th:first-child,
+    .period-table td:first-child {
+      text-align: left;
+    }
+
+    .period-table td {
+      padding: 0.9rem 0.75rem;
+      border-bottom: 1px solid #cbd5e1;
+      font-size: 0.86rem;
+      font-weight: 500;
+      text-align: center;
+    }
+
+    @media (max-width: 960px) {
+      .dash-kpi-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
 </head>
 <body>
   <div class="app-layout">
-    <!-- External Sidebar Loads Here -->
+    <!-- External #00a8e8 Sidebar Loads Here -->
     <div id="sidebar-container"></div>
 
     <main class="main-content">
-      <div class="topbar">
-        <h1>Operations Dashboard</h1>
-        <span id="currentUser" style="color: var(--muted); font-weight: 600;"></span>
+      <div class="dash-header">
+        <h1>Dashboard</h1>
+        <div class="dash-subtitle">
+          District Operations Overview<br />
+          Month: November
+        </div>
       </div>
 
-      <div class="grid-4">
-        <div class="card"><h3>Active Connections</h3><div class="stat">1,248</div></div>
-        <div class="card"><h3>Monthly Billed</h3><div class="stat">₱482,500</div></div>
-        <div class="card"><h3>Unpaid Accounts</h3><div class="stat">84</div></div>
-        <div class="card"><h3>Open Complaints</h3><div class="stat">12</div></div>
-      </div>
+      <!-- Row 1 of KPIs -->
+      <section class="dash-kpi-grid">
+        <div class="dash-card">
+          <div class="dash-card-title">Total Registered Customers</div>
+          <div class="dash-big-num" id="dashRegisteredCustomers">10</div>
+          <div></div>
+        </div>
 
-      <div class="card">
-        <h2>Recent Water District Activity</h2>
-        <table>
-          <thead>
-            <tr><th>Account No.</th><th>Customer Name</th><th>Module</th><th>Status</th></tr>
-          </thead>
-          <tbody>
-            <tr><td>ACC-1001</td><td>Juan Dela Cruz</td><td>Cashiering</td><td><span class="badge active">Paid</span></td></tr>
-            <tr><td>ACC-1002</td><td>Maria Santos</td><td>Billing</td><td><span class="badge unpaid">Overdue</span></td></tr>
-            <tr><td>ACC-1003</td><td>Pedro Reyes</td><td>Connection</td><td><span class="badge active">Active</span></td></tr>
-          </tbody>
-        </table>
-      </div>
+        <div class="dash-card">
+          <div class="dash-card-title">Total Collected Payments</div>
+          <div class="dash-big-peso" id="dashTotalCollected">₱40,166.00</div>
+          <div class="dash-card-meta" id="dashTodayCollected">Today: ₱0.00</div>
+        </div>
+
+        <div class="dash-card">
+          <div class="dash-card-title">Connection Status</div>
+          <div class="donut-card-body">
+            <canvas id="connectionDonutCanvas" width="96" height="96"></canvas>
+            <div class="donut-legend">
+              <div>
+                <div class="legend-active">Active Status</div>
+                <div id="legendActiveCount">8</div>
+              </div>
+              <div>
+                <div class="legend-disconnected">Disconnected Status</div>
+                <div id="legendDisconnectedCount">1</div>
+              </div>
+              <div>
+                <div class="legend-inactive">Inactive Status</div>
+                <div id="legendInactiveCount">1</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Row 2 of KPIs + Quick Action Stack -->
+      <section class="dash-kpi-grid">
+        <div class="dash-card">
+          <div class="dash-card-title">Unpaid &amp; Overdue Bills</div>
+          <div class="dash-big-peso" id="dashUnpaidTotal">₱15,166.00</div>
+          <div class="dash-card-meta" id="dashUnpaidMeta">
+            9 open bills &nbsp; <span class="overdue-highlight">4 overdue (₱4,631.00)</span>
+          </div>
+        </div>
+
+        <div class="dash-card">
+          <div class="dash-card-title">Monthly Water Consumption</div>
+          <div class="dash-big-peso" id="dashMonthlyConsumption">207 m³</div>
+          <div class="dash-card-meta">Recorded for 2026-11</div>
+        </div>
+
+        <div class="quick-action-stack">
+          <a href="reading-history.html" class="quick-action-link">
+            <div>
+              <div class="quick-action-label">Reading Correction</div>
+              <div class="quick-action-label">Requests</div>
+            </div>
+            <div class="quick-action-value" id="quickPendingApprovals">1 pending approval</div>
+            <span class="quick-action-arrow">↗</span>
+          </a>
+
+          <a href="complaints.html" class="quick-action-link">
+            <div>
+              <div class="quick-action-label">Active Complaints</div>
+              <div class="quick-action-label">&amp; Leaks</div>
+            </div>
+            <div class="quick-action-value" id="quickOpenTickets">2 open tickets</div>
+            <span class="quick-action-arrow">↗</span>
+          </a>
+
+          <a href="connections.html" class="quick-action-link">
+            <div>
+              <div class="quick-action-label">Connection</div>
+              <div class="quick-action-label">Applications</div>
+            </div>
+            <div class="quick-action-value" id="quickInProgressApps">3 in progress</div>
+            <span class="quick-action-arrow">↗</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- Monthly Consumption Chart + Billing Period Table -->
+      <section class="analytics-shell">
+        <div class="chart-title">Monthly Water Consumption (m³)</div>
+        <div class="chart-subtitle">Metered cubic meter volume and billing performance</div>
+
+        <div class="chart-canvas-wrap">
+          <canvas id="consumptionChart" width="980" height="330"></canvas>
+        </div>
+
+        <div class="year-filter-row">
+          <select id="dashboardYearSelect" class="year-select">
+            <option value="2026" selected>Year: 2026</option>
+            <option value="2025">Year: 2025</option>
+          </select>
+        </div>
+
+        <div class="period-table-wrap">
+          <table class="period-table">
+            <thead>
+              <tr>
+                <th>Billing Period</th>
+                <th>Consumption (m³)</th>
+                <th>Billed Amount</th>
+                <th>Collected</th>
+              </tr>
+            </thead>
+            <tbody id="dashboardPeriodBody"></tbody>
+          </table>
+        </div>
+      </section>
     </main>
   </div>
 
-  <script src="https://unpkg.com/lucide@latest"></script>
   <script src="js/app.js"></script>
+  <script src="js/dashboard.js"></script>
 </body>
 </html>

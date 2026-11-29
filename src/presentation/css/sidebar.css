@@ -5,7 +5,7 @@
 .sawasa-sidebar {
   width: 265px;
   min-height: 100vh;
-  background-color: #00a8e8;
+  background-color: #ffffff;
   color: #ffffff;
   display: flex;
   flex-direction: column;
@@ -23,32 +23,28 @@
 }
 
 .brand-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background-color: #093358;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  flex-shrink: 0;
+  width: 64px;
+  height: 64px;
+  border-radius: 0;
+  background-color: transparent;
 }
 
 .brand-icon img {
-  width: 24px;
-  height: 24px;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
 }
 
 .brand-title {
   font-size: 1.05rem;
   font-weight: 700;
-  color: #ffffff;
+  color: #000000;
   line-height: 1.2;
 }
 
 .brand-subtitle {
   font-size: 0.78rem;
-  color: #e0f7ff;
+  color: #000000;
   margin-top: 2px;
 }
 
@@ -65,7 +61,7 @@
 .nav-group-label {
   font-size: 0.76rem;
   font-weight: 700;
-  color: #e0f7ff;
+  color: #000000;
   padding: 0 10px 6px;
   letter-spacing: 0.03em;
 }
@@ -77,7 +73,7 @@
   padding: 9px 12px;
   margin-bottom: 3px;
   border-radius: 8px;
-  color: #ffffff;
+  color: #000000;
   text-decoration: none;
   font-size: 0.9rem;
   font-weight: 500;
@@ -92,11 +88,11 @@
 }
 
 .nav-link:hover {
-  background-color: rgba(9, 51, 88, 0.35);
+  background-color: rgb(255, 243, 243);
 }
 
 .nav-link.active {
-  background-color: #093358;
+  background-color: #00a8e8;
   color: #ffffff;
   font-weight: 600;
 }
@@ -113,12 +109,12 @@
 .staff-name {
   font-size: 0.92rem;
   font-weight: 700;
-  color: #ffffff;
+  color: #000000;
 }
 
 .staff-meta {
   font-size: 0.78rem;
-  color: #e0f7ff;
+  color: #475569;
   margin-top: 2px;
 }
 

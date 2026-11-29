@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAWASA - Water Meter Reading</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/sidebar.css" />
+  <style>
+    .breadcrumb {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 0.75rem;
+    }
+
+    .page-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+      flex-wrap: wrap;
+    }
+
+    .page-header h1 {
+      font-size: 1.65rem;
+      color: var(--text);
+      margin-bottom: 0.25rem;
+    }
+
+    .page-header p {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .pill-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      background: #cffafe;
+      border: 1px solid #a5f3fc;
+      padding: 0.3rem;
+      border-radius: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text);
+      padding: 0.4rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.86rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .pill-btn.active {
+      background: #ffffff;
+      border-color: #cbd5e1;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .summary-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1.25rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .cyan-stat-card {
+      background: #cffafe;
+      border: 1px solid #a5f3fc;
+      border-radius: 10px;
+      padding: 1.25rem 1.35rem;
+    }
+
+    .cyan-stat-card h3 {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 0.65rem;
+    }
+
+    .cyan-stat-card .stat-num {
+      font-size: 2rem;
+      font-weight: 700;
+      color: #000000;
+      padding-left: 2.25rem;
+    }
+
+    .meter-card {
+      background: var(--card);
+      border: 1px solid #cbd5e1;
+      border-radius: 14px;
+      padding: 1.5rem;
+    }
+
+    .meter-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+      flex-wrap: wrap;
+    }
+
+    .meter-search {
+      flex: 1;
+      min-width: 240px;
+      max-width: 340px;
+      padding: 0.6rem 0.9rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 0.9rem;
+    }
+
+    .meter-table-wrap {
+      overflow-x: auto;
+    }
+
+    .meter-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 0;
+    }
+
+    .meter-table th {
+      background: transparent;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.88rem;
+      padding: 0.85rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .meter-table td {
+      padding: 0.95rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+      font-size: 0.88rem;
+    }
+
+    .cell-main {
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .cell-sub {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 2px;
+      line-height: 1.35;
+    }
+
+    .reading-input {
+      width: 105px;
+      padding: 0.5rem 0.6rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      font-size: 0.9rem;
+    }
+
+    .note-input {
+      width: 140px;
+      padding: 0.5rem 0.6rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      font-size: 0.86rem;
+    }
+
+    .status-submitted {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      background: #f0fdf4;
+      border: 1px solid #22c55e;
+      color: #15803d;
+      padding: 0.35rem 0.7rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .btn-submit-reading {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: #ffffff;
+      border: 1px solid #0284c7;
+      color: var(--text);
+      padding: 0.4rem 0.85rem;
+      border-radius: 6px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn-submit-reading:hover {
+      background: #e0f2fe;
+    }
+
+    @media (max-width: 850px) {
+      .summary-grid-3 {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-layout">
+    <!-- External #00a8e8 Sidebar Loads Here -->
+    <div id="sidebar-container"></div>
+
+    <main class="main-content">
+      <div class="breadcrumb">Meter Reading/Water Meter Reading</div>
+
+      <div class="page-header">
+        <div>
+          <h1>Water Meter Reading</h1>
+          <p id="billingPeriodSubtitle">Record monthly meter readings for billing period: 2026-11</p>
+        </div>
+
+        <div class="pill-switch" id="routeFilterTabs">
+          <button type="button" class="pill-btn active" data-route="assigned">My Assigned Route</button>
+          <button type="button" class="pill-btn" data-route="all">All Active Zone</button>
+        </div>
+      </div>
+
+      <!-- 3 Cyan Summary Cards -->
+      <section class="summary-grid-3">
+        <div class="cyan-stat-card">
+          <h3>Assigned Active Meters</h3>
+          <div class="stat-num" id="assignedCount">0</div>
+        </div>
+
+        <div class="cyan-stat-card">
+          <h3 id="pendingCardTitle">Pending Reading (2026-11)</h3>
+          <div class="stat-num" id="pendingCount">0</div>
+        </div>
+
+        <div class="cyan-stat-card">
+          <h3>Submitted Readings</h3>
+          <div class="stat-num" id="submittedCount">0</div>
+        </div>
+      </section>
+
+      <!-- Meter Reading Table Card -->
+      <section class="meter-card">
+        <div class="meter-toolbar">
+          <input
+            type="text"
+            id="meterSearchInput"
+            class="meter-search"
+            placeholder="Search account no., customer, or zone..."
+          />
+
+          <div class="pill-switch" id="statusFilterTabs">
+            <button type="button" class="pill-btn active" data-status="All">All</button>
+            <button type="button" class="pill-btn" data-status="Pending">Pending Entry</button>
+            <button type="button" class="pill-btn" data-status="Submitted">Submitted</button>
+          </div>
+        </div>
+
+        <div class="meter-table-wrap">
+          <table class="meter-table">
+            <thead>
+              <tr>
+                <th>Account / Meter No.</th>
+                <th>Customer</th>
+                <th>Zone &amp; Type</th>
+                <th>Previous Reading</th>
+                <th>Current Reading</th>
+                <th>Consumption &amp;<br />Est. Bill</th>
+                <th>Field Note</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="meterTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="js/app.js"></script>
+  <script src="js/billing.js"></script>
+</body>
+</html>
