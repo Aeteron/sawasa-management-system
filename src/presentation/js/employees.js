@@ -1,7 +1,9 @@
 const STORAGE_KEY = "sawasaEmployees";
+const API_BASE = "http://localhost:5500/api/employees";
 
 const defaultEmployees = [
   {
+    id: null,
     staffId: "EMP-001",
     name: "Elena Navarro",
     role: "Admin",
@@ -9,6 +11,7 @@ const defaultEmployees = [
     lastReset: "Initial"
   },
   {
+    id: null,
     staffId: "EMP-002",
     name: "Marco Reyes",
     role: "Cashier",
@@ -18,18 +21,74 @@ const defaultEmployees = [
 ];
 
 let selectedRole = "All";
+let currentEmployees = [];
 
-function getEmployees() {
-  const saved = localStorage.getItem(STORAGE_KEY);
-  if (!saved) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(defaultEmployees));
-    return [...defaultEmployees];
-  }
-  return JSON.parse(saved);
+// Convert DB row (snake_case) -> Frontend object (camelCase)
+function fromDbRow(row) {
+  return {
+    id: row.id,
+    staffId: row.employee_code,
+    name: row.full_name,
+    role: row.role,
+    status: row.status || "Active",
+    lastReset: row.last_reset || "Initial"
+  };
 }
 
-function saveEmployees(list) {
+// Convert Frontend object (camelCase) -> DB payload (snake_case)
+function toDbPayload(emp) {
+  return {
+    employee_code: emp.staffId,
+    full_name: emp.name,
+    role: emp.role,
+    status: emp.status,
+    last_reset: emp.lastReset || "Initial"
+  };
+}
+
+function saveLocalCache(list) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+}
+
+async function loadEmployees() {
+  try {
+    const res = await fetch(API_BASE);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rows = await res.json();
+    currentEmployees = rows.map(fromDbRow);
+    saveLocalCache(currentEmployees);
+  } catch (err) {
+    console.warn("API offline, using localStorage:", err.message);
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (!saved) {
+      saveLocalCache(defaultEmployees);
+      currentEmployees = [...defaultEmployees];
+    } else {
+      currentEmployees = JSON.parse(saved);
+    }
+  }
+  renderEmployees();
+}
+
+async function createEmployeeApi(emp) {
+  const res = await fetch(API_BASE, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(toDbPayload(emp))
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return fromDbRow(await res.json());
+}
+
+async function updateEmployeeApi(id, fields) {
+  if (!id) return null;
+  const res = await fetch(`${API_BASE}/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(fields)
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return fromDbRow(await res.json());
 }
 
 function renderEmployees() {
@@ -38,9 +97,8 @@ function renderEmployees() {
   if (!tbody) return;
 
   const query = (searchInput ? searchInput.value : "").trim().toLowerCase();
-  const employees = getEmployees();
 
-  const filtered = employees.filter((emp) => {
+  const filtered = currentEmployees.filter((emp) => {
     const matchesRole =
       selectedRole === "All" ||
       emp.role.toLowerCase().includes(selectedRole.toLowerCase());
@@ -67,7 +125,7 @@ function renderEmployees() {
 
   tbody.innerHTML = filtered
     .map((emp) => {
-      const actualIndex = employees.findIndex((item) => item.staffId === emp.staffId);
+      const actualIndex = currentEmployees.findIndex((item) => item.staffId === emp.staffId);
       const isActive = emp.status === "Active";
       const badgeClass = isActive ? "active" : "inactive";
       const toggleLabel = isActive ? "Deactivate" : "Activate";
@@ -102,7 +160,7 @@ function openModal(mode, index = null) {
   const employeeStatus = document.getElementById("employeeStatus");
 
   if (mode === "edit" && index !== null) {
-    const emp = getEmployees()[index];
+    const emp = currentEmployees[index];
     title.textContent = "Edit Employee";
     editingIndex.value = index;
     staffId.value = emp.staffId;
@@ -127,24 +185,43 @@ window.editEmployee = function (index) {
   openModal("edit", index);
 };
 
-window.resetPassword = function (index) {
-  const employees = getEmployees();
+window.resetPassword = async function (index) {
+  const emp = currentEmployees[index];
+  if (!emp) return;
   const today = new Date().toISOString().split("T")[0];
-  employees[index].lastReset = today;
-  saveEmployees(employees);
+  emp.lastReset = today;
+
+  try {
+    const updated = await updateEmployeeApi(emp.id, { last_reset: today });
+    if (updated) currentEmployees[index] = updated;
+  } catch (err) {
+    console.warn("Saved password reset locally only:", err.message);
+  }
+
+  saveLocalCache(currentEmployees);
   renderEmployees();
-  alert(`Password reset recorded for ${employees[index].name} (${today}).`);
+  alert(`Password reset recorded for ${emp.name} (${today}).`);
 };
 
-window.toggleStatus = function (index) {
-  const employees = getEmployees();
-  employees[index].status = employees[index].status === "Active" ? "Inactive" : "Active";
-  saveEmployees(employees);
+window.toggleStatus = async function (index) {
+  const emp = currentEmployees[index];
+  if (!emp) return;
+  const nextStatus = emp.status === "Active" ? "Inactive" : "Active";
+  emp.status = nextStatus;
+
+  try {
+    const updated = await updateEmployeeApi(emp.id, { status: nextStatus });
+    if (updated) currentEmployees[index] = updated;
+  } catch (err) {
+    console.warn("Saved status toggle locally only:", err.message);
+  }
+
+  saveLocalCache(currentEmployees);
   renderEmployees();
 };
 
 document.addEventListener("DOMContentLoaded", () => {
-  renderEmployees();
+  loadEmployees();
 
   document.getElementById("openAddModalBtn")?.addEventListener("click", () => openModal("add"));
   document.getElementById("closeModalBtn")?.addEventListener("click", closeModal);
@@ -159,26 +236,43 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  document.getElementById("employeeForm")?.addEventListener("submit", (e) => {
+  document.getElementById("employeeForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const employees = getEmployees();
-    const idx = document.getElementById("editingIndex").value;
+    const idxVal = document.getElementById("editingIndex").value;
 
     const record = {
+      id: idxVal !== "" ? currentEmployees[Number(idxVal)].id : null,
       staffId: document.getElementById("staffId").value.trim(),
       name: document.getElementById("employeeName").value.trim(),
       role: document.getElementById("employeeRole").value,
       status: document.getElementById("employeeStatus").value,
-      lastReset: idx !== "" ? employees[Number(idx)].lastReset : "Initial"
+      lastReset: idxVal !== "" ? currentEmployees[Number(idxVal)].lastReset : "Initial"
     };
 
-    if (idx !== "") {
-      employees[Number(idx)] = record;
-    } else {
-      employees.push(record);
+    try {
+      if (idxVal !== "") {
+        const idx = Number(idxVal);
+        const updated = await updateEmployeeApi(record.id, {
+          full_name: record.name,
+          role: record.role,
+          status: record.status,
+          last_reset: record.lastReset
+        });
+        currentEmployees[idx] = updated || record;
+      } else {
+        const created = await createEmployeeApi(record);
+        currentEmployees.unshift(created);
+      }
+    } catch (err) {
+      console.warn("API error, saving employee locally:", err.message);
+      if (idxVal !== "") {
+        currentEmployees[Number(idxVal)] = record;
+      } else {
+        currentEmployees.unshift(record);
+      }
     }
 
-    saveEmployees(employees);
+    saveLocalCache(currentEmployees);
     renderEmployees();
     closeModal();
   });

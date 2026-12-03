@@ -1,15 +1,78 @@
+const LOGIN_API = "http://localhost:5500/api/auth/login";
+const EMPLOYEES_LOCAL_KEY = "sawasaEmployees";
+
+function showLoginError(message) {
+  const form = document.getElementById("loginForm");
+  if (!form) return;
+
+  let errEl = document.getElementById("loginErrorMsg");
+  if (!errEl) {
+    errEl = document.createElement("p");
+    errEl.id = "loginErrorMsg";
+    errEl.style.color = "#dc2626";
+    errEl.style.fontSize = "0.9rem";
+    errEl.style.marginTop = "0.75rem";
+    form.appendChild(errEl);
+  }
+  errEl.textContent = message;
+}
+
 // 1. Handle Login Form submission
 const loginForm = document.getElementById("loginForm");
 if (loginForm) {
-  loginForm.addEventListener("submit", function (event) {
+  loginForm.addEventListener("submit", async function (event) {
     event.preventDefault();
-    const username = document.getElementById("username").value;
+    const usernameInput = document.getElementById("username").value.trim();
+    const passwordInput = document.getElementById("password").value;
 
-    // Save user info in browser memory
-    localStorage.setItem("sawasaUser", JSON.stringify({ username }));
+    try {
+      const res = await fetch(LOGIN_API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: usernameInput,
+          password: passwordInput
+        })
+      });
 
-    // Redirect to dashboard
-    window.location.href = "dashboard.html";
+      const data = await res.json();
+      if (!res.ok) {
+        showLoginError(data.error || "Invalid credentials.");
+        return;
+      }
+
+      localStorage.setItem("sawasaUser", JSON.stringify(data));
+      window.location.href = "dashboard.html";
+    } catch (err) {
+      // Fallback to localStorage employees if backend server is offline
+      console.warn("Login API offline, checking localStorage fallback:", err.message);
+      const cached = JSON.parse(localStorage.getItem(EMPLOYEES_LOCAL_KEY) || "[]");
+      const match = cached.find(
+        (emp) =>
+          emp.staffId?.toLowerCase() === usernameInput.toLowerCase() ||
+          emp.name?.toLowerCase() === usernameInput.toLowerCase()
+      );
+
+      if (!match) {
+        showLoginError("No matching employee found in local records.");
+        return;
+      }
+      if (match.status && match.status !== "Active") {
+        showLoginError("This employee account is inactive.");
+        return;
+      }
+
+      const fallbackUser = {
+        id: match.id ?? null,
+        staffId: match.staffId,
+        name: match.name,
+        username: match.name,
+        role: match.role || "Staff",
+        status: match.status || "Active"
+      };
+      localStorage.setItem("sawasaUser", JSON.stringify(fallbackUser));
+      window.location.href = "dashboard.html";
+    }
   });
 }
 
@@ -17,7 +80,7 @@ if (loginForm) {
 const userDisplay = document.getElementById("currentUser");
 if (userDisplay) {
   const savedUser = JSON.parse(localStorage.getItem("sawasaUser"));
-  userDisplay.textContent = savedUser ? savedUser.username : "Guest Staff";
+  userDisplay.textContent = savedUser ? (savedUser.name || savedUser.username) : "Guest Staff";
 }
 
 // 3. Load external sidebar component
@@ -44,8 +107,8 @@ async function loadSidebar() {
     const nameEl = document.getElementById("sidebarStaffName");
     const metaEl = document.getElementById("sidebarStaffMeta");
     if (savedUser && nameEl && metaEl) {
-      nameEl.textContent = savedUser.username || "Staff User";
-      metaEl.textContent = "Staff · EMP-001";
+      nameEl.textContent = savedUser.name || savedUser.username || "Staff User";
+      metaEl.textContent = `${savedUser.role || "Staff"} · ${savedUser.staffId || "EMP-001"}`;
     }
 
     // Sign out & password button handlers
