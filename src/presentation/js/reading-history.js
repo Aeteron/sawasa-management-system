@@ -1,48 +1,65 @@
 const AUDIT_STORAGE_KEY = "sawasaReadingAudits";
 const METERS_SOURCE_KEY = "sawasaMeterReadings";
-
-const defaultAuditRecords = [
-  {
-    accountNo: "EMP-001",
-    customerName: "Ako paba?",
-    period: "2026-11",
-    readDate: "Nov 11, 2026",
-    zone: "Zone A - Poblacion",
-    classification: "residential",
-    assignedToMe: true,
-    previousReading: 1044,
-    currentReading: 1085,
-    consumption: 41,
-    flag: "High",
-    correctionStatus: "Pending (New)",
-    correctionReason: ""
-  },
-  {
-    accountNo: "EMP-0012",
-    customerName: "Sana ako nalang",
-    period: "2026-11",
-    readDate: "Nov 12, 2026",
-    zone: "Zone A - Poblacion",
-    classification: "residential",
-    assignedToMe: true,
-    previousReading: 1277,
-    currentReading: 1296,
-    consumption: 19,
-    flag: "Normal",
-    correctionStatus: "Original",
-    correctionReason: ""
-  }
-];
+const AUDIT_API_BASE = "http://localhost:5500/api/reading-audits";
+const SUPERVISOR_PIN = "SUP-2026";
 
 let auditRoute = "assigned";
+let currentAudits = [];
 
-function getAuditRecords() {
-  let audits = JSON.parse(localStorage.getItem(AUDIT_STORAGE_KEY) || "null");
-  if (!audits) {
-    audits = structuredClone(defaultAuditRecords);
+function isAdministratorUser() {
+  try {
+    const savedUser = JSON.parse(localStorage.getItem("sawasaUser") || "null");
+    const role = String(savedUser?.role || "").trim().toLowerCase();
+    return role === "administrator" || role === "admin";
+  } catch {
+    return false;
   }
+}
 
-  // Merge any newly submitted readings from Water Meter Reading page
+function fromDbAudit(row) {
+  return {
+    id: row.id,
+    accountNo: row.account_no,
+    customerName: row.customer_name,
+    period: row.period || "2026-11",
+    readDate: row.read_date || "",
+    zone: row.zone || "Unassigned Zone",
+    classification: row.classification || "residential",
+    assignedToMe: row.assigned_to_me !== false,
+    previousReading: Number(row.previous_reading ?? 0),
+    currentReading: Number(row.current_reading ?? 0),
+    consumption: Number(row.consumption ?? 0),
+    flag: row.flag || "Normal",
+    correctionStatus: row.correction_status || "Original",
+    correctionReason: row.correction_reason || ""
+  };
+}
+
+function toDbAuditPayload(rec) {
+  return {
+    account_no: rec.accountNo,
+    customer_name: rec.customerName,
+    period: rec.period,
+    read_date: rec.readDate || null,
+    zone: rec.zone,
+    classification: rec.classification,
+    assigned_to_me: rec.assignedToMe,
+    previous_reading: Number(rec.previousReading ?? 0),
+    current_reading: Number(rec.currentReading ?? 0),
+    consumption: Number(rec.consumption ?? 0),
+    flag: rec.flag,
+    correction_status: rec.correctionStatus,
+    correction_reason: rec.correctionReason || ""
+  };
+}
+
+function saveLocalAudits(list) {
+  localStorage.setItem(AUDIT_STORAGE_KEY, JSON.stringify(list));
+}
+
+function getLocalAuditsWithFallback() {
+  let audits = JSON.parse(localStorage.getItem(AUDIT_STORAGE_KEY) || "[]");
+
   const submittedMeters = JSON.parse(localStorage.getItem(METERS_SOURCE_KEY) || "[]").filter(
     (m) => m.status === "Submitted" && m.currentReading !== null
   );
@@ -50,8 +67,10 @@ function getAuditRecords() {
   submittedMeters.forEach((m) => {
     const exists = audits.some((a) => a.accountNo === m.accountNo && a.period === "2026-11");
     if (!exists) {
-      const isHigh = Number(m.consumption) > Number(m.threeMonthAvg || 25) * 1.4;
+      const consumption = Number(m.consumption ?? (Number(m.currentReading) - Number(m.previousReading || 0)));
+      const isHigh = consumption > Number(m.threeMonthAvg || 25) * 1.4 || consumption > 30;
       audits.unshift({
+        id: null,
         accountNo: m.accountNo,
         customerName: m.customerName,
         period: "2026-11",
@@ -59,9 +78,9 @@ function getAuditRecords() {
         zone: m.zone,
         classification: (m.classification || "residential").toLowerCase(),
         assignedToMe: Boolean(m.assignedToMe),
-        previousReading: m.previousReading,
-        currentReading: m.currentReading,
-        consumption: m.consumption,
+        previousReading: Number(m.previousReading || 0),
+        currentReading: Number(m.currentReading || 0),
+        consumption,
         flag: isHigh ? "High" : "Normal",
         correctionStatus: isHigh ? "Pending (New)" : "Original",
         correctionReason: ""
@@ -69,12 +88,32 @@ function getAuditRecords() {
     }
   });
 
-  localStorage.setItem(AUDIT_STORAGE_KEY, JSON.stringify(audits));
   return audits;
 }
 
-function saveAuditRecords(list) {
-  localStorage.setItem(AUDIT_STORAGE_KEY, JSON.stringify(list));
+async function loadAuditRecords() {
+  try {
+    const res = await fetch(AUDIT_API_BASE);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rows = await res.json();
+    currentAudits = rows.map(fromDbAudit);
+    saveLocalAudits(currentAudits);
+  } catch (err) {
+    console.warn("Reading audits API offline, using localStorage cache:", err.message);
+    currentAudits = getLocalAuditsWithFallback();
+  }
+  renderAuditTable();
+}
+
+async function updateAuditApi(id, rec) {
+  if (!id) return null;
+  const res = await fetch(`${AUDIT_API_BASE}/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(toDbAuditPayload(rec))
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return fromDbAudit(await res.json());
 }
 
 function renderAuditTable() {
@@ -84,9 +123,9 @@ function renderAuditTable() {
   const highOnly = Boolean(document.getElementById("highConsumptionOnly")?.checked);
   if (!tbody) return;
 
-  const records = getAuditRecords();
+  const isAdmin = isAdministratorUser();
 
-  const filtered = records.filter((rec) => {
+  const filtered = currentAudits.filter((rec) => {
     const matchesRoute = auditRoute === "assigned" ? rec.assignedToMe : true;
     const matchesPeriod = !selectedPeriod || rec.period === selectedPeriod;
     const matchesZone = selectedZone === "All" || rec.zone === selectedZone;
@@ -121,7 +160,7 @@ function renderAuditTable() {
         statusHtml = `<span class="status-rejected">✕ Rejected</span>`;
       }
 
-      const showReviewButtons = rec.correctionStatus === "Pending (New)";
+      const showReviewButtons = isAdmin && rec.correctionStatus === "Pending (New)";
 
       return `
         <tr>
@@ -145,12 +184,12 @@ function renderAuditTable() {
               ${
                 showReviewButtons
                   ? `
-                    <button type="button" class="btn-audit btn-approve" onclick="setAuditDecision('${rec.accountNo}', 'Approved')">✓ Approve</button>
-                    <button type="button" class="btn-audit btn-reject" onclick="setAuditDecision('${rec.accountNo}', 'Rejected')">✕ Reject</button>
+                    <button type="button" class="btn-audit btn-approve" onclick="setAuditDecision('${rec.accountNo}', '${rec.period}', 'Approved')">✓ Approve</button>
+                    <button type="button" class="btn-audit btn-reject" onclick="setAuditDecision('${rec.accountNo}', '${rec.period}', 'Rejected')">✕ Reject</button>
                   `
                   : ""
               }
-              <button type="button" class="btn-audit btn-correct" onclick="openCorrectionModal('${rec.accountNo}')">✎ Correct</button>
+              <button type="button" class="btn-audit btn-correct" onclick="openCorrectionModal('${rec.accountNo}', '${rec.period}')">✎ Correct</button>
             </div>
           </td>
         </tr>
@@ -159,28 +198,47 @@ function renderAuditTable() {
     .join("");
 }
 
-window.setAuditDecision = function (accountNo, decision) {
-  const records = getAuditRecords();
-  const idx = records.findIndex((r) => r.accountNo === accountNo);
+window.setAuditDecision = async function (accountNo, period, decision) {
+  if (!isAdministratorUser()) {
+    alert("Only Administrators can approve or reject reading audits.");
+    return;
+  }
+
+  const idx = currentAudits.findIndex((r) => r.accountNo === accountNo && r.period === period);
   if (idx === -1) return;
 
-  records[idx].correctionStatus = decision;
-  saveAuditRecords(records);
+  const updated = {
+    ...currentAudits[idx],
+    correctionStatus: decision
+  };
+
+  try {
+    if (updated.id) {
+      currentAudits[idx] = (await updateAuditApi(updated.id, updated)) || updated;
+    } else {
+      currentAudits[idx] = updated;
+    }
+  } catch (err) {
+    console.warn("Audit decision API error, saving locally:", err.message);
+    currentAudits[idx] = updated;
+  }
+
+  saveLocalAudits(currentAudits);
   renderAuditTable();
 };
 
-window.openCorrectionModal = function (accountNo) {
-  const records = getAuditRecords();
-  const rec = records.find((r) => r.accountNo === accountNo);
+window.openCorrectionModal = function (accountNo, period) {
+  const rec = currentAudits.find((r) => r.accountNo === accountNo && r.period === period);
   if (!rec) return;
 
-  document.getElementById("correctionAccountNo").value = rec.accountNo;
+  document.getElementById("correctionAccountNo").value = `${rec.accountNo}::${rec.period}`;
   document.getElementById("correctionModalMeta").innerHTML = `
-    Customer: ${rec.customerName} (${rec.period})<br />
+    Customer: <strong>${rec.customerName}</strong> (${rec.period})<br />
     Previous Reading: ${rec.previousReading} · Recorded Current: ${rec.currentReading}
   `;
   document.getElementById("correctedReadingInput").value = rec.currentReading;
   document.getElementById("correctionReasonInput").value = rec.correctionReason || "";
+  document.getElementById("supervisorPinInput").value = "";
 
   document.getElementById("correctionModal").classList.add("open");
 };
@@ -190,7 +248,7 @@ function closeCorrectionModal() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  renderAuditTable();
+  loadAuditRecords();
 
   document.getElementById("billingPeriodFilter")?.addEventListener("change", renderAuditTable);
   document.getElementById("zoneFilter")?.addEventListener("change", renderAuditTable);
@@ -207,32 +265,54 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("cancelCorrectionBtn")?.addEventListener("click", closeCorrectionModal);
 
-  document.getElementById("correctionForm")?.addEventListener("submit", (e) => {
+  document.getElementById("correctionForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const accountNo = document.getElementById("correctionAccountNo").value;
+    const rawKey = document.getElementById("correctionAccountNo").value;
+    const [accountNo, period] = rawKey.split("::");
     const correctedVal = Number(document.getElementById("correctedReadingInput").value);
     const reason = document.getElementById("correctionReasonInput").value.trim();
+    const pinVal = (document.getElementById("supervisorPinInput")?.value || "").trim();
 
-    const records = getAuditRecords();
-    const idx = records.findIndex((r) => r.accountNo === accountNo);
+    const idx = currentAudits.findIndex((r) => r.accountNo === accountNo && r.period === period);
     if (idx === -1) return;
 
-    if (correctedVal < records[idx].previousReading) {
-      alert(`Corrected reading cannot be lower than previous reading (${records[idx].previousReading}).`);
+    if (correctedVal < currentAudits[idx].previousReading) {
+      alert(`Corrected reading cannot be lower than previous reading (${currentAudits[idx].previousReading}).`);
       return;
     }
 
-    const updatedConsumption = correctedVal - records[idx].previousReading;
-    records[idx] = {
-      ...records[idx],
+    let nextStatus = "Pending (New)";
+    if (pinVal) {
+      if (pinVal === SUPERVISOR_PIN) {
+        nextStatus = "Approved";
+      } else {
+        alert("Invalid Supervisor Authorization PIN. Enter SUP-2026 for immediate apply, or leave blank to submit for Admin approval.");
+        return;
+      }
+    }
+
+    const updatedConsumption = correctedVal - currentAudits[idx].previousReading;
+    const updatedRecord = {
+      ...currentAudits[idx],
       currentReading: correctedVal,
       consumption: updatedConsumption,
       flag: updatedConsumption > 30 ? "High" : "Normal",
-      correctionStatus: "Approved",
+      correctionStatus: nextStatus,
       correctionReason: reason
     };
 
-    saveAuditRecords(records);
+    try {
+      if (updatedRecord.id) {
+        currentAudits[idx] = (await updateAuditApi(updatedRecord.id, updatedRecord)) || updatedRecord;
+      } else {
+        currentAudits[idx] = updatedRecord;
+      }
+    } catch (err) {
+      console.warn("Correction update API error, saving locally:", err.message);
+      currentAudits[idx] = updatedRecord;
+    }
+
+    saveLocalAudits(currentAudits);
     renderAuditTable();
     closeCorrectionModal();
   });

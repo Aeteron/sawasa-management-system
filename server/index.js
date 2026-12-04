@@ -133,6 +133,972 @@ app.post("/api/auth/login", async (req, res) => {
   }
 });
 
+// GET all customers
+app.get("/api/customers", async (req, res) => {
+  try {
+    const result = await pool.query(
+      "SELECT * FROM customers ORDER BY id DESC"
+    );
+    res.json(result.rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST a new customer
+app.post("/api/customers", async (req, res) => {
+  try {
+    const {
+      account_id,
+      first_name,
+      last_name,
+      address,
+      zone,
+      classification,
+      primary_contact,
+      email,
+      meter_serial,
+      pipe_size,
+      initial_reading,
+      status,
+      total_due
+    } = req.body;
+
+    const result = await pool.query(
+      `INSERT INTO customers (
+        account_id, first_name, last_name, address, zone,
+        classification, primary_contact, email, meter_serial,
+        pipe_size, initial_reading, status, total_due
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+      RETURNING *`,
+      [
+        account_id,
+        first_name,
+        last_name,
+        address,
+        zone || null,
+        classification || "Residential",
+        primary_contact || null,
+        email || null,
+        meter_serial || null,
+        pipe_size || null,
+        Number(initial_reading || 0),
+        status || "Active",
+        Number(total_due || 0)
+      ]
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// PATCH update customer details or status
+app.patch("/api/customers/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const {
+      first_name,
+      last_name,
+      address,
+      zone,
+      classification,
+      primary_contact,
+      email,
+      meter_serial,
+      pipe_size,
+      initial_reading,
+      status,
+      total_due
+    } = req.body;
+
+    const result = await pool.query(
+      `UPDATE customers
+       SET first_name = COALESCE($1, first_name),
+           last_name = COALESCE($2, last_name),
+           address = COALESCE($3, address),
+           zone = COALESCE($4, zone),
+           classification = COALESCE($5, classification),
+           primary_contact = COALESCE($6, primary_contact),
+           email = COALESCE($7, email),
+           meter_serial = COALESCE($8, meter_serial),
+           pipe_size = COALESCE($9, pipe_size),
+           initial_reading = COALESCE($10, initial_reading),
+           status = COALESCE($11, status),
+           total_due = COALESCE($12, total_due)
+       WHERE id = $13
+       RETURNING *`,
+      [
+        first_name,
+        last_name,
+        address,
+        zone,
+        classification,
+        primary_contact,
+        email,
+        meter_serial,
+        pipe_size,
+        initial_reading !== undefined ? Number(initial_reading) : null,
+        status,
+        total_due !== undefined ? Number(total_due) : null,
+        id
+      ]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "Customer not found" });
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET all connection applications
+app.get("/api/connections", async (req, res) => {
+  try {
+    const result = await pool.query(
+      "SELECT * FROM connection_applications ORDER BY id DESC"
+    );
+    res.json(result.rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST a new connection application
+app.post("/api/connections", async (req, res) => {
+  try {
+    const {
+      app_no,
+      date_applied,
+      app_type,
+      applicant_name,
+      address,
+      zone,
+      phone,
+      email,
+      meter_no,
+      pipe_size,
+      initial_reading,
+      inspector,
+      install_date,
+      service_fee,
+      fee_status,
+      status,
+      remarks,
+      linked_customer_id
+    } = req.body;
+
+    const result = await pool.query(
+      `INSERT INTO connection_applications (
+        app_no, date_applied, app_type, applicant_name, address, zone,
+        phone, email, meter_no, pipe_size, initial_reading, inspector,
+        install_date, service_fee, fee_status, status, remarks, linked_customer_id
+      )
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+      RETURNING *`,
+      [
+        app_no,
+        date_applied || new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
+        app_type,
+        applicant_name,
+        address,
+        zone || null,
+        phone || null,
+        email || null,
+        meter_no || null,
+        pipe_size || null,
+        Number(initial_reading || 0),
+        inspector || null,
+        install_date || null,
+        Number(service_fee || 0),
+        fee_status || "Unpaid",
+        status || "Pending",
+        remarks || null,
+        linked_customer_id || null
+      ]
+    );
+
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// PATCH update application + auto-register/activate customer when status === "Installed"
+app.patch("/api/connections/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const {
+      app_type,
+      applicant_name,
+      address,
+      zone,
+      phone,
+      email,
+      meter_no,
+      pipe_size,
+      initial_reading,
+      inspector,
+      install_date,
+      service_fee,
+      fee_status,
+      status,
+      remarks,
+      linked_customer_id
+    } = req.body;
+
+    const updatedAppRes = await pool.query(
+      `UPDATE connection_applications
+       SET app_type = COALESCE($1, app_type),
+           applicant_name = COALESCE($2, applicant_name),
+           address = COALESCE($3, address),
+           zone = COALESCE($4, zone),
+           phone = COALESCE($5, phone),
+           email = COALESCE($6, email),
+           meter_no = COALESCE($7, meter_no),
+           pipe_size = COALESCE($8, pipe_size),
+           initial_reading = COALESCE($9, initial_reading),
+           inspector = COALESCE($10, inspector),
+           install_date = COALESCE($11, install_date),
+           service_fee = COALESCE($12, service_fee),
+           fee_status = COALESCE($13, fee_status),
+           status = COALESCE($14, status),
+           remarks = COALESCE($15, remarks),
+           linked_customer_id = COALESCE($16, linked_customer_id)
+       WHERE id = $17
+       RETURNING *`,
+      [
+        app_type,
+        applicant_name,
+        address,
+        zone,
+        phone,
+        email,
+        meter_no,
+        pipe_size,
+        initial_reading !== undefined ? Number(initial_reading) : null,
+        inspector,
+        install_date || null,
+        service_fee !== undefined ? Number(service_fee) : null,
+        fee_status,
+        status,
+        remarks,
+        linked_customer_id,
+        id
+      ]
+    );
+
+    if (updatedAppRes.rows.length === 0) {
+      return res.status(404).json({ error: "Application not found" });
+    }
+
+    let appRow = updatedAppRes.rows[0];
+    let customerRow = null;
+    let autoRegistered = false;
+
+    if (appRow.status === "Installed" && !appRow.linked_customer_id) {
+      const cleanName = String(appRow.applicant_name || "Customer").trim();
+      const parts = cleanName.split(/\s+/).filter(Boolean);
+      const firstName = parts[0] || "Customer";
+      const lastName = parts.length > 1 ? parts.slice(1).join(" ") : "—";
+
+      // If reconnection and a customer with same meter or name exists, reactivate them
+      const existingCust = await pool.query(
+        `SELECT * FROM customers
+         WHERE (meter_serial IS NOT NULL AND meter_serial = $1 AND $1 <> '')
+            OR (LOWER(first_name) = LOWER($2) AND LOWER(last_name) = LOWER($3))
+         LIMIT 1`,
+        [appRow.meter_no || "", firstName, lastName]
+      );
+
+      if (existingCust.rows.length > 0 && appRow.app_type === "Reconnection") {
+        const reactivated = await pool.query(
+          `UPDATE customers
+           SET status = 'Active',
+               meter_serial = COALESCE(NULLIF($1, ''), meter_serial),
+               pipe_size = COALESCE(NULLIF($2, ''), pipe_size),
+               status_reason = $3
+           WHERE id = $4
+           RETURNING *`,
+          [
+            appRow.meter_no || "",
+            appRow.pipe_size || "",
+            `Reconnected via ${appRow.app_no}`,
+            existingCust.rows[0].id
+          ]
+        );
+        customerRow = reactivated.rows[0];
+      } else {
+        const randomFour = Math.floor(1000 + Math.random() * 9000);
+        const newAccountId = `LWD-2026-${randomFour}`;
+
+        const insertedCust = await pool.query(
+          `INSERT INTO customers (
+            account_id, first_name, last_name, address, zone,
+            classification, primary_contact, email, meter_serial,
+            pipe_size, initial_reading, status, total_due
+          )
+          VALUES ($1,$2,$3,$4,$5,'Residential',$6,$7,$8,$9,$10,'Active',0)
+          RETURNING *`,
+          [
+            newAccountId,
+            firstName,
+            lastName,
+            appRow.address,
+            appRow.zone || null,
+            appRow.phone || null,
+            appRow.email || null,
+            appRow.meter_no || null,
+            appRow.pipe_size || null,
+            Number(appRow.initial_reading || 0)
+          ]
+        );
+        customerRow = insertedCust.rows[0];
+      }
+
+      const linkedUpdate = await pool.query(
+        `UPDATE connection_applications
+         SET linked_customer_id = $1
+         WHERE id = $2
+         RETURNING *`,
+        [customerRow.account_id, appRow.id]
+      );
+      appRow = linkedUpdate.rows[0];
+      autoRegistered = true;
+    }
+
+    res.json({
+      application: appRow,
+      customer: customerRow,
+      autoRegistered
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET all complaints
+app.get("/api/complaints", async (req, res) => {
+  try {
+    const result = await pool.query(
+      "SELECT * FROM complaints ORDER BY id DESC"
+    );
+    res.json(result.rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST a new complaint ticket
+app.post("/api/complaints", async (req, res) => {
+  try {
+    const {
+      ticket_no,
+      category,
+      severity,
+      reporter_name,
+      contact_phone,
+      address,
+      zone,
+      issue_details,
+      assigned_team,
+      status
+    } = req.body;
+
+    const result = await pool.query(
+      `INSERT INTO complaints (
+        ticket_no, category, severity, reporter_name, contact_phone,
+        address, zone, issue_details, assigned_team, status
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      RETURNING *`,
+      [
+        ticket_no,
+        category,
+        severity,
+        reporter_name,
+        contact_phone || null,
+        address || null,
+        zone || null,
+        issue_details,
+        assigned_team || null,
+        status || "Open"
+      ]
+    );
+
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// PATCH update a complaint ticket
+app.patch("/api/complaints/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const {
+      category,
+      severity,
+      reporter_name,
+      contact_phone,
+      address,
+      zone,
+      issue_details,
+      assigned_team,
+      status
+    } = req.body;
+
+    const result = await pool.query(
+      `UPDATE complaints
+       SET category = COALESCE($1, category),
+           severity = COALESCE($2, severity),
+           reporter_name = COALESCE($3, reporter_name),
+           contact_phone = COALESCE($4, contact_phone),
+           address = COALESCE($5, address),
+           zone = COALESCE($6, zone),
+           issue_details = COALESCE($7, issue_details),
+           assigned_team = COALESCE($8, assigned_team),
+           status = COALESCE($9, status)
+       WHERE id = $10
+       RETURNING *`,
+      [
+        category,
+        severity,
+        reporter_name,
+        contact_phone,
+        address,
+        zone,
+        issue_details,
+        assigned_team,
+        status,
+        id
+      ]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "Complaint ticket not found" });
+    }
+
+    res.json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET all meter readings (auto-seeds from customers if meter_readings is empty)
+app.get("/api/meter-readings", async (req, res) => {
+  try {
+    let result = await pool.query(
+      "SELECT * FROM meter_readings ORDER BY id ASC"
+    );
+
+    if (result.rows.length === 0) {
+      const custRes = await pool.query(
+        "SELECT * FROM customers ORDER BY id ASC"
+      );
+
+      for (const c of custRes.rows) {
+        const fullName = `${c.first_name || ""} ${c.last_name || ""}`.trim() || "Customer";
+        await pool.query(
+          `INSERT INTO meter_readings (
+            account_no, customer_name, zone, classification,
+            assigned_to_me, previous_reading, three_month_avg, status
+          )
+          VALUES ($1, $2, $3, $4, TRUE, $5, 0, 'Pending')
+          ON CONFLICT (account_no) DO NOTHING`,
+          [
+            c.account_id,
+            fullName,
+            c.zone || "Unassigned Zone",
+            c.classification || "Residential",
+            Number(c.initial_reading || 0)
+          ]
+        );
+      }
+
+      result = await pool.query(
+        "SELECT * FROM meter_readings ORDER BY id ASC"
+      );
+    }
+
+    res.json(result.rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST a new meter reading record
+app.post("/api/meter-readings", async (req, res) => {
+  try {
+    const {
+      account_no,
+      customer_name,
+      zone,
+      classification,
+      assigned_to_me,
+      previous_reading,
+      three_month_avg,
+      current_reading,
+      read_date,
+      consumption,
+      est_bill,
+      field_note,
+      status
+    } = req.body;
+
+    const result = await pool.query(
+      `INSERT INTO meter_readings (
+        account_no, customer_name, zone, classification,
+        assigned_to_me, previous_reading, three_month_avg,
+        current_reading, read_date, consumption, est_bill,
+        field_note, status
+      )
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+      RETURNING *`,
+      [
+        account_no,
+        customer_name,
+        zone || null,
+        classification || "Residential",
+        assigned_to_me !== undefined ? Boolean(assigned_to_me) : true,
+        Number(previous_reading || 0),
+        Number(three_month_avg || 0),
+        current_reading !== null && current_reading !== undefined ? Number(current_reading) : null,
+        read_date || null,
+        consumption !== null && consumption !== undefined ? Number(consumption) : null,
+        est_bill !== null && est_bill !== undefined ? Number(est_bill) : null,
+        field_note || null,
+        status || "Pending"
+      ]
+    );
+
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// PATCH submit/update a meter reading
+app.patch("/api/meter-readings/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const {
+      current_reading,
+      read_date,
+      consumption,
+      est_bill,
+      field_note,
+      status,
+      assigned_to_me
+    } = req.body;
+
+    const result = await pool.query(
+      `UPDATE meter_readings
+       SET current_reading = COALESCE($1, current_reading),
+           read_date = COALESCE($2, read_date),
+           consumption = COALESCE($3, consumption),
+           est_bill = COALESCE($4, est_bill),
+           field_note = COALESCE($5, field_note),
+           status = COALESCE($6, status),
+           assigned_to_me = COALESCE($7, assigned_to_me)
+       WHERE id = $8
+       RETURNING *`,
+      [
+        current_reading !== undefined ? Number(current_reading) : null,
+        read_date,
+        consumption !== undefined ? Number(consumption) : null,
+        est_bill !== undefined ? Number(est_bill) : null,
+        field_note,
+        status,
+        assigned_to_me !== undefined ? Boolean(assigned_to_me) : null,
+        id
+      ]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "Meter reading record not found" });
+    }
+
+    res.json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET all reading audits (syncs submitted meter_readings if present)
+app.get("/api/reading-audits", async (req, res) => {
+  try {
+    const submittedRes = await pool.query(
+      `SELECT * FROM meter_readings
+       WHERE status = 'Submitted' AND current_reading IS NOT NULL`
+    );
+
+    for (const m of submittedRes.rows) {
+      const consumption = Number(m.consumption ?? (Number(m.current_reading) - Number(m.previous_reading || 0)));
+      const avg = Number(m.three_month_avg || 25);
+      const isHigh = consumption > avg * 1.4 || consumption > 30;
+      const flag = isHigh ? "High" : "Normal";
+      const correctionStatus = isHigh ? "Pending (New)" : "Original";
+
+      await pool.query(
+        `INSERT INTO reading_audits (
+          account_no, customer_name, period, read_date, zone,
+          classification, assigned_to_me, previous_reading,
+          current_reading, consumption, flag, correction_status, correction_reason
+        )
+        VALUES ($1,$2,'2026-11',$3,$4,$5,$6,$7,$8,$9,$10,$11,'')
+        ON CONFLICT (account_no, period) DO NOTHING`,
+        [
+          m.account_no,
+          m.customer_name,
+          m.read_date || "Nov 2026",
+          m.zone || "Unassigned Zone",
+          (m.classification || "residential").toLowerCase(),
+          m.assigned_to_me !== false,
+          Number(m.previous_reading || 0),
+          Number(m.current_reading || 0),
+          consumption,
+          flag,
+          correctionStatus
+        ]
+      );
+    }
+
+    const result = await pool.query(
+      "SELECT * FROM reading_audits ORDER BY id DESC"
+    );
+    res.json(result.rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// PATCH approve/reject or apply a reading correction
+app.patch("/api/reading-audits/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const {
+      current_reading,
+      consumption,
+      flag,
+      correction_status,
+      correction_reason
+    } = req.body;
+
+    const result = await pool.query(
+      `UPDATE reading_audits
+       SET current_reading = COALESCE($1, current_reading),
+           consumption = COALESCE($2, consumption),
+           flag = COALESCE($3, flag),
+           correction_status = COALESCE($4, correction_status),
+           correction_reason = COALESCE($5, correction_reason)
+       WHERE id = $6
+       RETURNING *`,
+      [
+        current_reading !== undefined ? Number(current_reading) : null,
+        consumption !== undefined ? Number(consumption) : null,
+        flag,
+        correction_status,
+        correction_reason,
+        id
+      ]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "Reading audit record not found" });
+    }
+
+    res.json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET accounts + unpaid bills for cashiering
+app.get("/api/payments/accounts", async (req, res) => {
+  try {
+    // Auto-create a bill from submitted meter_readings if not yet in customer_bills
+    const submittedReadings = await pool.query(
+      `SELECT * FROM meter_readings
+       WHERE status = 'Submitted' AND COALESCE(est_bill, 0) > 0`
+    );
+
+    for (const r of submittedReadings.rows) {
+      const billNo = `BILL-2026-${r.account_no}`;
+      await pool.query(
+        `INSERT INTO customer_bills (account_id, bill_no, period, usage, due_date, status, balance)
+         VALUES ($1, $2, 'Current Billing Cycle', $3, '2026-12-15', 'Unpaid', $4)
+         ON CONFLICT (bill_no) DO NOTHING`,
+        [
+          r.account_no,
+          billNo,
+          `${Number(r.consumption || 0)} m³`,
+          Number(r.est_bill || 0)
+        ]
+      );
+    }
+
+    const custRes = await pool.query("SELECT * FROM customers ORDER BY id ASC");
+    const billsRes = await pool.query("SELECT * FROM customer_bills ORDER BY id ASC");
+
+    const billsByAccount = new Map();
+    for (const b of billsRes.rows) {
+      if (!billsByAccount.has(b.account_id)) billsByAccount.set(b.account_id, []);
+      billsByAccount.get(b.account_id).push(b);
+    }
+
+    const accounts = custRes.rows.map((c) => ({
+      id: c.account_id,
+      name: `${c.first_name || ""} ${c.last_name || ""}`.trim() || "Customer",
+      address: c.address || "",
+      classification: c.classification || "Residential",
+      status: c.status || "Active",
+      bills: (billsByAccount.get(c.account_id) || []).map((b) => ({
+        billNo: b.bill_no,
+        period: b.period,
+        usage: b.usage,
+        dueDate: b.due_date || "",
+        status: b.status,
+        balance: Number(b.balance || 0)
+      }))
+    }));
+
+    res.json(accounts);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST process payment, mark bills Paid, and insert official receipt
+app.post("/api/payments/process", async (req, res) => {
+  try {
+    const {
+      or_number,
+      account_id,
+      customer_name,
+      payor_name,
+      paid_bills,
+      amount_paid,
+      amount_tendered,
+      change_amount,
+      payment_date,
+      payment_method,
+      check_ref_no,
+      remarks
+    } = req.body;
+
+    const billList = Array.isArray(paid_bills) ? paid_bills : [];
+
+    for (const billNo of billList) {
+      await pool.query(
+        `UPDATE customer_bills
+         SET status = 'Paid', balance = 0
+         WHERE bill_no = $1 AND account_id = $2`,
+        [billNo, account_id]
+      );
+    }
+
+    const remainingRes = await pool.query(
+      `SELECT COALESCE(SUM(balance), 0) AS remaining
+       FROM customer_bills
+       WHERE account_id = $1 AND status = 'Unpaid'`,
+      [account_id]
+    );
+    const remainingBalance = Number(remainingRes.rows[0]?.remaining || 0);
+
+    await pool.query(
+      `UPDATE customers
+       SET total_due = $1
+       WHERE account_id = $2`,
+      [remainingBalance, account_id]
+    );
+
+    const receiptRes = await pool.query(
+      `INSERT INTO official_receipts (
+        or_number, account_id, customer_name, payor_name,
+        paid_bills, amount_paid, amount_tendered, change_amount,
+        payment_date, payment_method, check_ref_no, remarks
+      )
+      VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11,$12)
+      RETURNING *`,
+      [
+        or_number,
+        account_id,
+        customer_name,
+        payor_name,
+        JSON.stringify(billList),
+        Number(amount_paid || 0),
+        Number(amount_tendered || 0),
+        Number(change_amount || 0),
+        payment_date,
+        payment_method,
+        check_ref_no || null,
+        remarks || null
+      ]
+    );
+
+    res.status(201).json({
+      receipt: receiptRes.rows[0],
+      remainingBalance
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET all official receipts for Payment History
+app.get("/api/payments/receipts", async (req, res) => {
+  try {
+    const result = await pool.query(
+      "SELECT * FROM official_receipts ORDER BY id DESC"
+    );
+    res.json(result.rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET live dashboard overview & monthly period breakdown
+app.get("/api/dashboard", async (req, res) => {
+  try {
+    const year = String(req.query.year || "2026");
+
+    const [
+      custRes,
+      readingsRes,
+      billsRes,
+      receiptsRes,
+      auditsRes,
+      ticketsRes,
+      appsRes
+    ] = await Promise.all([
+      pool.query("SELECT * FROM customers"),
+      pool.query("SELECT * FROM meter_readings"),
+      pool.query("SELECT * FROM customer_bills"),
+      pool.query("SELECT * FROM official_receipts"),
+      pool.query("SELECT * FROM reading_audits"),
+      pool.query("SELECT * FROM complaints"),
+      pool.query("SELECT * FROM connection_applications")
+    ]);
+
+    const customers = custRes.rows;
+    const readings = readingsRes.rows;
+    const bills = billsRes.rows;
+    const receipts = receiptsRes.rows;
+    const audits = auditsRes.rows;
+    const tickets = ticketsRes.rows;
+    const apps = appsRes.rows;
+
+    const totalCustomers = customers.length;
+    const activeCount = customers.filter((c) => c.status === "Active").length;
+    const disconnectedCount = customers.filter((c) => c.status === "Disconnected").length;
+    const inactiveCount = customers.filter((c) => c.status === "Inactive").length;
+
+    const totalCollected = receipts.reduce((sum, r) => sum + Number(r.amount_paid || 0), 0);
+    const todayStr = new Date().toISOString().split("T")[0];
+    const todayCollected = receipts
+      .filter((r) => String(r.payment_date || "").slice(0, 10) === todayStr)
+      .reduce((sum, r) => sum + Number(r.amount_paid || 0), 0);
+
+    const unpaidBills = bills.filter((b) => b.status === "Unpaid" && Number(b.balance || 0) > 0);
+    const unpaidTotal = unpaidBills.reduce((sum, b) => sum + Number(b.balance || 0), 0);
+    const overdueBills = unpaidBills.filter((b) => b.due_date && String(b.due_date) < todayStr);
+    const overdueTotal = overdueBills.reduce((sum, b) => sum + Number(b.balance || 0), 0);
+
+    const submittedReadings = readings.filter((r) => r.status === "Submitted");
+    const totalConsumption = submittedReadings.reduce((sum, r) => sum + Number(r.consumption || 0), 0);
+
+    const pendingAudits = audits.filter((a) => a.correction_status === "Pending (New)").length;
+    const openTickets = tickets.filter((t) => t.status === "Open" || t.status === "In Progress").length;
+    const inProgressApps = apps.filter((a) => !["Installed", "Cancelled"].includes(a.status)).length;
+
+    // Build month map for requested year (12 down to 1)
+    const monthNames = [
+      "January", "February", "March", "April", "May", "June",
+      "July", "August", "September", "October", "November", "December"
+    ];
+    const monthShort = [
+      "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+    ];
+
+    const periodMap = new Map();
+    for (let m = 12; m >= 1; m--) {
+      const mm = String(m).padStart(2, "0");
+      const key = `${year}-${mm}`;
+      periodMap.set(key, {
+        period: key,
+        label: `${monthShort[m - 1]} ${year} (${key})`,
+        monthShort: monthNames[m - 1],
+        consumption: 0,
+        billed: 0,
+        collected: 0
+      });
+    }
+
+    for (const r of submittedReadings) {
+      const dateStr = r.read_date || r.created_at;
+      const d = dateStr ? new Date(dateStr) : null;
+      if (d && !Number.isNaN(d.getTime())) {
+        const pKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        if (periodMap.has(pKey)) {
+          const entry = periodMap.get(pKey);
+          entry.consumption += Number(r.consumption || 0);
+          entry.billed += Number(r.est_bill || 0);
+        }
+      }
+    }
+
+    for (const b of bills) {
+      const pKey = b.period && /^\d{4}-\d{2}$/.test(b.period)
+        ? b.period
+        : (b.created_at ? `${new Date(b.created_at).getFullYear()}-${String(new Date(b.created_at).getMonth() + 1).padStart(2, "0")}` : null);
+      if (pKey && periodMap.has(pKey) && submittedReadings.length === 0) {
+        const entry = periodMap.get(pKey);
+        entry.billed += Number(b.balance || 0);
+      }
+    }
+
+    for (const rc of receipts) {
+      const pDate = rc.payment_date || rc.created_at;
+      const d = pDate ? new Date(pDate) : null;
+      if (d && !Number.isNaN(d.getTime())) {
+        const pKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        if (periodMap.has(pKey)) {
+          periodMap.get(pKey).collected += Number(rc.amount_paid || 0);
+        }
+      }
+    }
+
+    const periods = Array.from(periodMap.values());
+
+    res.json({
+      kpis: {
+        totalCustomers,
+        activeCount,
+        disconnectedCount,
+        inactiveCount,
+        totalCollected,
+        todayCollected,
+        unpaidTotal,
+        unpaidCount: unpaidBills.length,
+        overdueCount: overdueBills.length,
+        overdueTotal,
+        totalConsumption,
+        pendingAudits,
+        openTickets,
+        inProgressApps
+      },
+      periods
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 const PORT = process.env.PORT || 5500;
 app.listen(PORT, () => {
   console.log(`SAWASA PostgreSQL API running on http://localhost:${PORT}`);

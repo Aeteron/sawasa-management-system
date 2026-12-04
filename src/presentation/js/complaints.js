@@ -1,60 +1,95 @@
 const COMPLAINTS_STORAGE_KEY = "sawasaComplaintsTickets";
-
-const defaultTickets = [
-  {
-    ticketNo: "CMP-2026-0002",
-    createdAt: "Nov 13, 2026, 03:45 PM",
-    category: "Low Water Pressure",
-    severity: "high priority",
-    reporterName: "May Ibana",
-    contactPhone: "09616416541",
-    address: "Purok-1 Poblacion",
-    zone: "Zone A - Poblacion",
-    issueDetails: "Low water pressure reported during peak morning hours.",
-    assignedTeam: "Distribution Engineering",
-    status: "Open"
-  },
-  {
-    ticketNo: "CMP-2026-0001",
-    createdAt: "Nov 12, 2026, 04:30 PM",
-    category: "Water Leak Report",
-    severity: "urgent priority",
-    reporterName: "Move On",
-    contactPhone: "09616416541",
-    address: "9 Narra Lane",
-    zone: "Zone B - San Isidro",
-    issueDetails: "Service line leak near main gate valve; crew dispatched.",
-    assignedTeam: "Maintenance Crew Alpha",
-    status: "In Progress"
-  },
-  {
-    ticketNo: "CMP-2026-0003",
-    createdAt: "Nov 5, 2026, 10:10 PM",
-    category: "Meter Issue",
-    severity: "low priority",
-    reporterName: "Hindi Ikaw",
-    contactPhone: "09616416541",
-    address: "Purok-1 Libertad",
-    zone: "Zone C - Libertad",
-    issueDetails: "Fogged meter glass replaced and verified.",
-    assignedTeam: "Meter Servicing Unit",
-    status: "Resolved"
-  }
-];
+const COMPLAINTS_API_BASE = "http://localhost:5500/api/complaints";
 
 let selectedTicketStatus = "All";
+let currentTickets = [];
 
-function getTickets() {
-  const saved = localStorage.getItem(COMPLAINTS_STORAGE_KEY);
-  if (!saved) {
-    localStorage.setItem(COMPLAINTS_STORAGE_KEY, JSON.stringify(defaultTickets));
-    return structuredClone(defaultTickets);
-  }
-  return JSON.parse(saved);
+function formatTimestamp(val) {
+  const dateObj = val ? new Date(val) : new Date();
+  if (Number.isNaN(dateObj.getTime())) return String(val || "");
+  return dateObj.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
 }
 
-function saveTickets(list) {
+function fromDbTicket(row) {
+  return {
+    id: row.id,
+    ticketNo: row.ticket_no,
+    createdAt: formatTimestamp(row.created_at),
+    category: row.category,
+    severity: row.severity,
+    reporterName: row.reporter_name,
+    contactPhone: row.contact_phone || "",
+    address: row.address || "",
+    zone: row.zone || "",
+    issueDetails: row.issue_details,
+    assignedTeam: row.assigned_team || "",
+    status: row.status || "Open"
+  };
+}
+
+function toDbTicketPayload(ticket) {
+  return {
+    ticket_no: ticket.ticketNo,
+    category: ticket.category,
+    severity: ticket.severity,
+    reporter_name: ticket.reporterName,
+    contact_phone: ticket.contactPhone || null,
+    address: ticket.address || null,
+    zone: ticket.zone || null,
+    issue_details: ticket.issueDetails,
+    assigned_team: ticket.assignedTeam || null,
+    status: ticket.status || "Open"
+  };
+}
+
+function saveLocalTickets(list) {
   localStorage.setItem(COMPLAINTS_STORAGE_KEY, JSON.stringify(list));
+}
+
+function getLocalTickets() {
+  const saved = localStorage.getItem(COMPLAINTS_STORAGE_KEY);
+  return saved ? JSON.parse(saved) : [];
+}
+
+async function loadTickets() {
+  try {
+    const res = await fetch(COMPLAINTS_API_BASE);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rows = await res.json();
+    currentTickets = rows.map(fromDbTicket);
+    saveLocalTickets(currentTickets);
+  } catch (err) {
+    console.warn("Complaints API offline, using localStorage cache:", err.message);
+    currentTickets = getLocalTickets();
+  }
+  renderTicketsTable();
+}
+
+async function createTicketApi(ticket) {
+  const res = await fetch(COMPLAINTS_API_BASE, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(toDbTicketPayload(ticket))
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return fromDbTicket(await res.json());
+}
+
+async function updateTicketApi(id, ticket) {
+  if (!id) return null;
+  const res = await fetch(`${COMPLAINTS_API_BASE}/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(toDbTicketPayload(ticket))
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return fromDbTicket(await res.json());
 }
 
 function renderTicketsTable() {
@@ -63,9 +98,7 @@ function renderTicketsTable() {
   const categoryFilter = document.getElementById("complaintCategoryFilter")?.value || "All";
   if (!tbody) return;
 
-  const tickets = getTickets();
-
-  const filtered = tickets.filter((t) => {
+  const filtered = currentTickets.filter((t) => {
     const matchesStatus = selectedTicketStatus === "All" || t.status === selectedTicketStatus;
     const matchesCategory = categoryFilter === "All" || t.category === categoryFilter;
     const matchesSearch =
@@ -92,7 +125,7 @@ function renderTicketsTable() {
 
   tbody.innerHTML = filtered
     .map((t) => {
-      const actualIndex = tickets.findIndex((item) => item.ticketNo === t.ticketNo);
+      const actualIndex = currentTickets.findIndex((item) => item.ticketNo === t.ticketNo);
 
       let badgeHtml = `<span class="ticket-status-badge st-open">⚠ Open</span>`;
       if (t.status === "In Progress") {
@@ -150,8 +183,7 @@ function populateExistingCustomers() {
 }
 
 window.openUpdateTicketModal = function (index) {
-  const tickets = getTickets();
-  const ticket = tickets[index];
+  const ticket = currentTickets[index];
   if (!ticket) return;
 
   document.getElementById("updateTicketIndex").value = index;
@@ -167,18 +199,8 @@ window.openUpdateTicketModal = function (index) {
   document.getElementById("updateTicketModal").classList.add("open");
 };
 
-function getFormattedTimestamp() {
-  return new Date().toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit"
-  });
-}
-
 document.addEventListener("DOMContentLoaded", () => {
-  renderTicketsTable();
+  loadTickets();
 
   document.getElementById("complaintSearchInput")?.addEventListener("input", renderTicketsTable);
   document.getElementById("complaintCategoryFilter")?.addEventListener("change", renderTicketsTable);
@@ -211,14 +233,14 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("logComplaintModal").classList.remove("open");
   });
 
-  document.getElementById("logComplaintForm")?.addEventListener("submit", (e) => {
+  document.getElementById("logComplaintForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const tickets = getTickets();
-    const nextNum = String(tickets.length + 1).padStart(4, "0");
+    const nextNum = String(currentTickets.length + 1).padStart(4, "0");
 
     const newTicket = {
+      id: null,
       ticketNo: `CMP-2026-${nextNum}`,
-      createdAt: getFormattedTimestamp(),
+      createdAt: formatTimestamp(new Date()),
       category: document.getElementById("logCategorySelect").value,
       severity: document.getElementById("logSeveritySelect").value,
       reporterName: document.getElementById("logReporterName").value.trim(),
@@ -230,8 +252,15 @@ document.addEventListener("DOMContentLoaded", () => {
       status: "Open"
     };
 
-    tickets.unshift(newTicket);
-    saveTickets(tickets);
+    try {
+      const created = await createTicketApi(newTicket);
+      currentTickets.unshift(created);
+    } catch (err) {
+      console.warn("Complaints create API error, saving locally:", err.message);
+      currentTickets.unshift(newTicket);
+    }
+
+    saveLocalTickets(currentTickets);
     renderTicketsTable();
     document.getElementById("logComplaintModal").classList.remove("open");
   });
@@ -241,14 +270,14 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("updateTicketModal").classList.remove("open");
   });
 
-  document.getElementById("updateTicketForm")?.addEventListener("submit", (e) => {
+  document.getElementById("updateTicketForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const tickets = getTickets();
     const idx = Number(document.getElementById("updateTicketIndex").value);
-    if (!tickets[idx]) return;
+    const existing = currentTickets[idx];
+    if (!existing) return;
 
-    tickets[idx] = {
-      ...tickets[idx],
+    const updatedTicket = {
+      ...existing,
       category: document.getElementById("updTicketCategory").value,
       severity: document.getElementById("updTicketSeverity").value,
       status: document.getElementById("updTicketStatus").value,
@@ -256,7 +285,19 @@ document.addEventListener("DOMContentLoaded", () => {
       issueDetails: document.getElementById("updTicketDetails").value.trim()
     };
 
-    saveTickets(tickets);
+    try {
+      if (updatedTicket.id) {
+        const saved = await updateTicketApi(updatedTicket.id, updatedTicket);
+        currentTickets[idx] = saved || updatedTicket;
+      } else {
+        currentTickets[idx] = updatedTicket;
+      }
+    } catch (err) {
+      console.warn("Complaints update API error, saving locally:", err.message);
+      currentTickets[idx] = updatedTicket;
+    }
+
+    saveLocalTickets(currentTickets);
     renderTicketsTable();
     document.getElementById("updateTicketModal").classList.remove("open");
   });

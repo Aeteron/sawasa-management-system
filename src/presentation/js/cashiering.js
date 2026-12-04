@@ -1,56 +1,40 @@
 const CUSTOMERS_KEY = "sawasaPaymentAccounts";
 const RECEIPTS_KEY = "sawasaOfficialReceipts";
-
-const defaultAccounts = [
-  {
-    id: "EMP-001",
-    name: "Ako paba?",
-    address: "J.C. Aquino Ave, Butuan City",
-    classification: "Residential",
-    status: "Active",
-    bills: [
-      {
-        billNo: "BILL-2026-1101",
-        period: "Oct 2026 - Nov 2026",
-        usage: "18 m³",
-        dueDate: "2026-12-10",
-        status: "Unpaid",
-        balance: 1414
-      }
-    ]
-  },
-  {
-    id: "EMP-0012",
-    name: "Sana ako nalang",
-    address: "Montilla Blvd, Butuan City",
-    classification: "Commercial",
-    status: "Active",
-    bills: [
-      {
-        billNo: "BILL-2026-1102",
-        period: "Oct 2026 - Nov 2026",
-        usage: "42 m³",
-        dueDate: "2026-12-12",
-        status: "Unpaid",
-        balance: 5143
-      }
-    ]
-  }
-];
+const PAYMENTS_API_BASE = "http://localhost:5500/api/payments";
 
 let selectedCustomerId = null;
+let currentAccounts = [];
 
-function getAccounts() {
-  const saved = localStorage.getItem(CUSTOMERS_KEY);
-  if (!saved) {
-    localStorage.setItem(CUSTOMERS_KEY, JSON.stringify(defaultAccounts));
-    return structuredClone(defaultAccounts);
-  }
-  return JSON.parse(saved);
+function saveLocalAccounts(accounts) {
+  localStorage.setItem(CUSTOMERS_KEY, JSON.stringify(accounts));
 }
 
-function saveAccounts(accounts) {
-  localStorage.setItem(CUSTOMERS_KEY, JSON.stringify(accounts));
+function getLocalAccounts() {
+  const saved = localStorage.getItem(CUSTOMERS_KEY);
+  return saved ? JSON.parse(saved) : [];
+}
+
+async function loadAccounts() {
+  try {
+    const res = await fetch(`${PAYMENTS_API_BASE}/accounts`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    currentAccounts = await res.json();
+    saveLocalAccounts(currentAccounts);
+  } catch (err) {
+    console.warn("Payments API offline, using localStorage cache:", err.message);
+    currentAccounts = getLocalAccounts();
+  }
+  renderCustomerList();
+}
+
+async function processPaymentApi(payload) {
+  const res = await fetch(`${PAYMENTS_API_BASE}/process`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return await res.json();
 }
 
 function formatPeso(amount) {
@@ -68,7 +52,7 @@ function formatPesoExact(amount) {
 }
 
 function getUnpaidSummary(customer) {
-  const unpaidBills = (customer.bills || []).filter((b) => b.status === "Unpaid" && b.balance > 0);
+  const unpaidBills = (customer.bills || []).filter((b) => b.status === "Unpaid" && Number(b.balance) > 0);
   const total = unpaidBills.reduce((sum, b) => sum + Number(b.balance), 0);
   return { unpaidBills, total };
 }
@@ -78,8 +62,7 @@ function renderCustomerList() {
   const searchVal = (document.getElementById("customerSearchInput")?.value || "").trim().toLowerCase();
   if (!container) return;
 
-  const accounts = getAccounts();
-  const filtered = accounts.filter((acc) => {
+  const filtered = currentAccounts.filter((acc) => {
     return (
       !searchVal ||
       acc.id.toLowerCase().includes(searchVal) ||
@@ -122,8 +105,7 @@ function renderCustomerList() {
 
 window.openPaymentScreen = function (customerId) {
   selectedCustomerId = customerId;
-  const accounts = getAccounts();
-  const customer = accounts.find((c) => c.id === customerId);
+  const customer = currentAccounts.find((c) => c.id === customerId);
   if (!customer) return;
 
   document.getElementById("customerListView").style.display = "none";
@@ -174,7 +156,6 @@ window.openPaymentScreen = function (customerId) {
       .join("");
   }
 
-  // Default payment date to today
   const dateInput = document.getElementById("paymentDate");
   if (dateInput && !dateInput.value) {
     dateInput.value = new Date().toISOString().split("T")[0];
@@ -210,7 +191,7 @@ function updatePaymentTotals() {
   document.getElementById("changeDisplay").textContent = formatPesoExact(change);
 }
 
-function handlePaymentSubmit(event) {
+async function handlePaymentSubmit(event) {
   event.preventDefault();
   if (!selectedCustomerId) return;
 
@@ -234,21 +215,12 @@ function handlePaymentSubmit(event) {
   const remarks = document.getElementById("paymentRemarks").value.trim();
   const change = tendered - selectedTotal;
 
-  const accounts = getAccounts();
-  const customer = accounts.find((c) => c.id === selectedCustomerId);
+  const customer = currentAccounts.find((c) => c.id === selectedCustomerId);
+  if (!customer) return;
+
   const paidBillNos = checkedBoxes.map((cb) => cb.dataset.billNo);
-
-  customer.bills = customer.bills.map((bill) => {
-    if (paidBillNos.includes(bill.billNo)) {
-      return { ...bill, status: "Paid", balance: 0 };
-    }
-    return bill;
-  });
-
-  saveAccounts(accounts);
-
   const orNumber = `OR-${Date.now().toString().slice(-6)}`;
-  const existingReceipts = JSON.parse(localStorage.getItem(RECEIPTS_KEY) || "[]");
+
   const receiptRecord = {
     orNumber,
     customerId: customer.id,
@@ -263,13 +235,42 @@ function handlePaymentSubmit(event) {
     checkRefNo,
     remarks
   };
+
+  try {
+    await processPaymentApi({
+      or_number: orNumber,
+      account_id: customer.id,
+      customer_name: customer.name,
+      payor_name: payorName,
+      paid_bills: paidBillNos,
+      amount_paid: selectedTotal,
+      amount_tendered: tendered,
+      change_amount: change,
+      payment_date: paymentDate,
+      payment_method: paymentMethod,
+      check_ref_no: checkRefNo,
+      remarks
+    });
+  } catch (err) {
+    console.warn("Payment process API error, saving locally:", err.message);
+  }
+
+  customer.bills = (customer.bills || []).map((bill) => {
+    if (paidBillNos.includes(bill.billNo)) {
+      return { ...bill, status: "Paid", balance: 0 };
+    }
+    return bill;
+  });
+
+  saveLocalAccounts(currentAccounts);
+
+  const existingReceipts = JSON.parse(localStorage.getItem(RECEIPTS_KEY) || "[]");
   existingReceipts.unshift(receiptRecord);
   localStorage.setItem(RECEIPTS_KEY, JSON.stringify(existingReceipts));
 
   const { total: remainingBalance } = getUnpaidSummary(customer);
   document.getElementById("detailTotalBalance").textContent = formatPeso(remainingBalance);
 
-  // Remove paid rows from table
   checkedBoxes.forEach((cb) => cb.closest("tr")?.remove());
   if (document.querySelectorAll("#billsTableBody tr").length === 0) {
     document.getElementById("billsTableBody").innerHTML = `
@@ -292,7 +293,7 @@ function handlePaymentSubmit(event) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  renderCustomerList();
+  loadAccounts();
 
   document.getElementById("customerSearchInput")?.addEventListener("input", renderCustomerList);
   document.getElementById("amountTendered")?.addEventListener("input", updatePaymentTotals);

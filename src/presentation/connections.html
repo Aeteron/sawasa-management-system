@@ -221,6 +221,18 @@
       color: #15803d;
     }
 
+    .status-installed {
+      background: #eff6ff;
+      border: 1px solid #0284c7;
+      color: #0369a1;
+    }
+
+    .status-cancelled {
+      background: #fef2f2;
+      border: 1px solid #ef4444;
+      color: #dc2626;
+    }
+
     .btn-update-install {
       background: #ffffff;
       color: var(--text);
@@ -443,10 +455,12 @@
           <div class="form-group">
             <label for="updStatus">Application Status</label>
             <select id="updStatus" required>
-              <option value="Pending">Pending Review</option>
-              <option value="Inspection">Inspection</option>
-              <option value="Approved">Approved</option>
-            </select>
+            <option value="Pending">Pending Review</option>
+            <option value="Inspection">Inspection</option>
+            <option value="Approved">Approved</option>
+            <option value="Installed">Installed</option>
+            <option value="Cancelled">Cancelled</option>
+          </select>
           </div>
 
           <div class="form-group">

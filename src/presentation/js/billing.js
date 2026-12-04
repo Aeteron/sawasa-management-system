@@ -1,68 +1,80 @@
 const METER_READINGS_KEY = "sawasaMeterReadings";
 const SETTINGS_KEY = "sawasaSystemSettings";
-
-const defaultMeters = [
-  {
-    accountNo: "EMP-001",
-    customerName: "Ako paba?",
-    zone: "Zone A - Poblacion",
-    classification: "Residential",
-    assignedToMe: true,
-    previousReading: 1277,
-    threeMonthAvg: 19.3,
-    currentReading: 1296,
-    readDate: "Nov 11, 2026",
-    consumption: 19,
-    estBill: 472.0,
-    fieldNote: "Regular monthly meter reading.",
-    status: "Submitted"
-  },
-  {
-    accountNo: "EMP-0012",
-    customerName: "Sana ako nalang",
-    zone: "Zone A - Poblacion",
-    classification: "Residential",
-    assignedToMe: true,
-    previousReading: 1277,
-    threeMonthAvg: 19.3,
-    currentReading: null,
-    readDate: "",
-    consumption: null,
-    estBill: null,
-    fieldNote: "",
-    status: "Pending"
-  },
-  {
-    accountNo: "ACC-1003",
-    customerName: "Pedro Reyes",
-    zone: "Zone B - Libertad",
-    classification: "Commercial",
-    assignedToMe: false,
-    previousReading: 2410,
-    threeMonthAvg: 34.0,
-    currentReading: null,
-    readDate: "",
-    consumption: null,
-    estBill: null,
-    fieldNote: "",
-    status: "Pending"
-  }
-];
+const METER_API_BASE = "http://localhost:5500/api/meter-readings";
 
 let routeFilter = "assigned";
 let statusFilter = "All";
+let currentMeters = [];
 
-function getMeters() {
-  const saved = localStorage.getItem(METER_READINGS_KEY);
-  if (!saved) {
-    localStorage.setItem(METER_READINGS_KEY, JSON.stringify(defaultMeters));
-    return structuredClone(defaultMeters);
-  }
-  return JSON.parse(saved);
+function fromDbMeter(row) {
+  return {
+    id: row.id,
+    accountNo: row.account_no,
+    customerName: row.customer_name,
+    zone: row.zone || "Unassigned Zone",
+    classification: row.classification || "Residential",
+    assignedToMe: row.assigned_to_me !== false,
+    previousReading: Number(row.previous_reading ?? 0),
+    threeMonthAvg: Number(row.three_month_avg ?? 0),
+    currentReading: row.current_reading !== null && row.current_reading !== undefined ? Number(row.current_reading) : null,
+    readDate: row.read_date || "",
+    consumption: row.consumption !== null && row.consumption !== undefined ? Number(row.consumption) : null,
+    estBill: row.est_bill !== null && row.est_bill !== undefined ? Number(row.est_bill) : null,
+    fieldNote: row.field_note || "",
+    status: row.status || "Pending"
+  };
 }
 
-function saveMeters(list) {
+function toDbMeterPayload(meter) {
+  return {
+    account_no: meter.accountNo,
+    customer_name: meter.customerName,
+    zone: meter.zone,
+    classification: meter.classification,
+    assigned_to_me: meter.assignedToMe,
+    previous_reading: Number(meter.previousReading ?? 0),
+    three_month_avg: Number(meter.threeMonthAvg ?? 0),
+    current_reading: meter.currentReading,
+    read_date: meter.readDate || null,
+    consumption: meter.consumption,
+    est_bill: meter.estBill,
+    field_note: meter.fieldNote || null,
+    status: meter.status || "Pending"
+  };
+}
+
+function saveLocalMeters(list) {
   localStorage.setItem(METER_READINGS_KEY, JSON.stringify(list));
+}
+
+function getLocalMeters() {
+  const saved = localStorage.getItem(METER_READINGS_KEY);
+  return saved ? JSON.parse(saved) : [];
+}
+
+async function loadMeters() {
+  try {
+    const res = await fetch(METER_API_BASE);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rows = await res.json();
+    currentMeters = rows.map(fromDbMeter);
+    saveLocalMeters(currentMeters);
+  } catch (err) {
+    console.warn("Meter readings API offline, using localStorage cache:", err.message);
+    currentMeters = getLocalMeters();
+  }
+  renderMeterTable();
+}
+
+async function submitReadingApi(meter) {
+  if (!meter.id) return null;
+  const res = await fetch(`${METER_API_BASE}/${meter.id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(toDbMeterPayload(meter))
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return fromDbMeter(await res.json());
 }
 
 function calculateEstimatedBill(consumption, classification) {
@@ -72,10 +84,11 @@ function calculateEstimatedBill(consumption, classification) {
   let minCharge = Number(settings.resMinCharge) || 220;
   let excessRate = Number(settings.resExcessRate) || 28;
 
-  if (classification.toLowerCase() === "commercial") {
+  const cls = String(classification || "Residential").toLowerCase();
+  if (cls === "commercial") {
     minCharge = Number(settings.comMinCharge) || 440;
     excessRate = Number(settings.comExcessRate) || 45;
-  } else if (classification.toLowerCase() === "institutional") {
+  } else if (cls === "institutional") {
     minCharge = Number(settings.instMinCharge) || 350;
     excessRate = Number(settings.instExcessRate) || 35;
   }
@@ -99,8 +112,7 @@ function renderMeterTable() {
   const searchVal = (document.getElementById("meterSearchInput")?.value || "").trim().toLowerCase();
   if (!tbody) return;
 
-  const allMeters = getMeters();
-  const routeMeters = allMeters.filter((m) => (routeFilter === "assigned" ? m.assignedToMe : true));
+  const routeMeters = currentMeters.filter((m) => (routeFilter === "assigned" ? m.assignedToMe : true));
 
   updateSummaryCards(routeMeters);
 
@@ -215,12 +227,11 @@ window.previewConsumption = function (accountNo, prevReading, classification) {
   `;
 };
 
-window.submitReading = function (accountNo) {
-  const meters = getMeters();
-  const idx = meters.findIndex((m) => m.accountNo === accountNo);
+window.submitReading = async function (accountNo) {
+  const idx = currentMeters.findIndex((m) => m.accountNo === accountNo);
   if (idx === -1) return;
 
-  const meter = meters[idx];
+  const meter = currentMeters[idx];
   const readingInput = document.getElementById(`readingInput-${accountNo}`);
   const noteInput = document.getElementById(`noteInput-${accountNo}`);
   const currentReading = Number(readingInput?.value);
@@ -238,7 +249,7 @@ window.submitReading = function (accountNo) {
     year: "numeric"
   });
 
-  meters[idx] = {
+  const updatedMeter = {
     ...meter,
     currentReading,
     readDate: todayFormatted,
@@ -248,12 +259,20 @@ window.submitReading = function (accountNo) {
     status: "Submitted"
   };
 
-  saveMeters(meters);
+  try {
+    const saved = await submitReadingApi(updatedMeter);
+    currentMeters[idx] = saved || updatedMeter;
+  } catch (err) {
+    console.warn("Meter reading submit API error, saving locally:", err.message);
+    currentMeters[idx] = updatedMeter;
+  }
+
+  saveLocalMeters(currentMeters);
   renderMeterTable();
 };
 
 document.addEventListener("DOMContentLoaded", () => {
-  renderMeterTable();
+  loadMeters();
 
   document.getElementById("meterSearchInput")?.addEventListener("input", renderMeterTable);
 

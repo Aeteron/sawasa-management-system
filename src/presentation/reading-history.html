@@ -445,14 +445,26 @@
           <label for="correctionReasonInput">Reason for Correction</label>
           <textarea
             id="correctionReasonInput"
-            placeholder="Enter audit justification or meter verification note..."
+            placeholder="Describe the reading error or field verification..."
             required
           ></textarea>
         </div>
 
+        <div class="form-group" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:0.75rem 0.9rem;">
+          <label for="supervisorPinInput" style="display:flex;align-items:center;gap:0.4rem;margin-bottom:0.45rem;">
+            <span>🛡</span>
+            <span>Supervisor Authorization PIN (Optional)</span>
+          </label>
+          <input
+            type="text"
+            id="supervisorPinInput"
+            placeholder="Enter SUP-2026 for immediate apply, or leave blank"
+          />
+        </div>
+
         <div class="modal-footer-btns">
           <button type="button" class="btn-modal-cancel" id="cancelCorrectionBtn">Cancel</button>
-          <button type="submit" class="btn-modal-apply">Apply Authorized Correction</button>
+          <button type="submit" class="btn-modal-apply" id="submitCorrectionBtn">Submit for Admin Approval</button>
         </div>
       </form>
     </div>

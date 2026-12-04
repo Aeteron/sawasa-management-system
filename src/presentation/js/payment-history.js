@@ -1,62 +1,56 @@
 const HISTORY_RECEIPTS_KEY = "sawasaOfficialReceipts";
-
-const sampleHistoryRecords = [
-  {
-    orNumber: "EMP-001",
-    customerId: "EMP-001",
-    customerName: "Ako paba?",
-    payorName: "Ako paba?",
-    paidBills: ["BILL-2026-1001"],
-    billsLabel: "BILL-2026-1001",
-    method: "Cash",
-    paymentDate: new Date().toISOString().split("T")[0],
-    cashier: "Elena Navarro",
-    amountPaid: 1414,
-    unpaidBillsCount: 1,
-    isPartial: false
-  },
-  {
-    orNumber: "EMP-0012",
-    customerId: "EMP-0012",
-    customerName: "Sana ako nalang",
-    payorName: "Sana ako nalang",
-    paidBills: ["BILL-2026-1002"],
-    billsLabel: "BILL-2026-1002",
-    method: "Cash",
-    paymentDate: new Date().toISOString().split("T")[0],
-    cashier: "Elena Navarro",
-    amountPaid: 5143,
-    unpaidBillsCount: 1,
-    isPartial: true
-  }
-];
+const RECEIPTS_API_URL = "http://localhost:5500/api/payments/receipts";
 
 let activeHistoryTab = "receipt-search";
 let allHistoryRecords = [];
+let visibleHistoryRecords = [];
 
-function loadHistoryRecords() {
+function normalizeReceiptRecord(r, fallbackCashier = "Cashier") {
+  const paidBills = Array.isArray(r.paidBills)
+    ? r.paidBills
+    : Array.isArray(r.paid_bills)
+      ? r.paid_bills
+      : [];
+
+  return {
+    orNumber: r.orNumber || r.or_number || "",
+    customerId: r.customerId || r.account_id || "",
+    customerName: r.customerName || r.customer_name || "",
+    payorName: r.payorName || r.payor_name || r.customerName || r.customer_name || "",
+    paidBills,
+    billsLabel: paidBills.length ? paidBills.join(", ") : "—",
+    method: r.method || r.paymentMethod || r.payment_method || "Cash",
+    paymentDate: r.paymentDate || r.payment_date || new Date().toISOString().split("T")[0],
+    cashier: r.cashier || fallbackCashier,
+    amountPaid: Number(r.amountPaid ?? r.amount_paid ?? 0),
+    amountTendered: r.amountTendered ?? r.amount_tendered,
+    change: r.change ?? r.change_amount,
+    unpaidBillsCount: Number(r.unpaidBillsCount ?? 1),
+    isPartial: Boolean(r.isPartial ?? r.is_partial ?? false)
+  };
+}
+
+function getLocalHistoryRecords(currentCashier) {
   const savedReceipts = JSON.parse(localStorage.getItem(HISTORY_RECEIPTS_KEY) || "[]");
+  return savedReceipts.map((r) => normalizeReceiptRecord(r, currentCashier));
+}
+
+async function loadHistoryRecords() {
   const savedUser = JSON.parse(localStorage.getItem("sawasaUser") || "null");
-  const currentCashier = savedUser?.username || "Elena Navarro";
+  const currentCashier = savedUser?.name || savedUser?.username || "Cashier";
 
-  const normalizedSaved = savedReceipts.map((r) => ({
-    orNumber: r.orNumber,
-    customerId: r.customerId,
-    customerName: r.customerName,
-    payorName: r.payorName || r.customerName,
-    paidBills: r.paidBills || [],
-    billsLabel: Array.isArray(r.paidBills) && r.paidBills.length ? r.paidBills.join(", ") : "—",
-    method: r.paymentMethod || "Cash",
-    paymentDate: r.paymentDate || new Date().toISOString().split("T")[0],
-    cashier: currentCashier,
-    amountPaid: Number(r.amountPaid || 0),
-    amountTendered: r.amountTendered,
-    change: r.change,
-    unpaidBillsCount: 1,
-    isPartial: false
-  }));
+  try {
+    const res = await fetch(RECEIPTS_API_URL);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rows = await res.json();
+    allHistoryRecords = rows.map((row) => normalizeReceiptRecord(row, currentCashier));
+    localStorage.setItem(HISTORY_RECEIPTS_KEY, JSON.stringify(allHistoryRecords));
+  } catch (err) {
+    console.warn("Receipts API offline, using localStorage cache:", err.message);
+    allHistoryRecords = getLocalHistoryRecords(currentCashier);
+  }
 
-  allHistoryRecords = [...normalizedSaved, ...sampleHistoryRecords];
+  renderHistoryTable();
 }
 
 function formatNumberDisplay(val) {
@@ -69,7 +63,7 @@ function renderHistoryTable() {
   const todayStr = new Date().toISOString().split("T")[0];
   if (!tbody) return;
 
-  const filtered = allHistoryRecords.filter((item) => {
+  visibleHistoryRecords = allHistoryRecords.filter((item) => {
     const matchesTab =
       activeHistoryTab === "receipt-search" ||
       (activeHistoryTab === "today-collections" && item.paymentDate === todayStr) ||
@@ -86,7 +80,7 @@ function renderHistoryTable() {
     return matchesTab && matchesSearch;
   });
 
-  if (filtered.length === 0) {
+  if (visibleHistoryRecords.length === 0) {
     tbody.innerHTML = `
       <tr>
         <td colspan="8" style="text-align: center; color: var(--muted); padding: 1.5rem;">
@@ -97,7 +91,7 @@ function renderHistoryTable() {
     return;
   }
 
-  tbody.innerHTML = filtered
+  tbody.innerHTML = visibleHistoryRecords
     .map((rec, index) => {
       const unpaidText =
         rec.unpaidBillsCount === 1 ? "1 unpaid bill" : `${rec.unpaidBillsCount} unpaid bills`;
@@ -127,7 +121,7 @@ function renderHistoryTable() {
 }
 
 window.openDuplicateReceipt = function (index) {
-  const rec = allHistoryRecords[index];
+  const rec = visibleHistoryRecords[index];
   if (!rec) return;
 
   const modalBody = document.getElementById("receiptModalBody");
@@ -147,7 +141,6 @@ window.openDuplicateReceipt = function (index) {
 
 document.addEventListener("DOMContentLoaded", () => {
   loadHistoryRecords();
-  renderHistoryTable();
 
   document.getElementById("historySearchInput")?.addEventListener("input", renderHistoryTable);
 

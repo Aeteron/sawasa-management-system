@@ -1,16 +1,6 @@
-const basePeriods2026 = [
-  { label: "Nov 2026 (2026-11)", monthShort: "", consumption: 207, billed: 8710.0, collected: 0.0 },
-  { label: "Oct 2026 (2026-10)", monthShort: "", consumption: 298, billed: 12607.8, collected: 6726.0 },
-  { label: "Sep 2026 (2026-09)", monthShort: "", consumption: 324, billed: 13055.6, collected: 12598.0 },
-  { label: "Aug 2026 (2026-08)", monthShort: "", consumption: 329, billed: 13267.6, collected: 12810.0 },
-  { label: "Jul 2026 (2026-07)", monthShort: "July", consumption: 319, billed: 12860.0, collected: 12860.0 },
-  { label: "Jun 2026 (2026-06)", monthShort: "June", consumption: 382, billed: 14860.0, collected: 14860.0 },
-  { label: "May 2026 (2026-05)", monthShort: "May", consumption: 385, billed: 12960.0, collected: 12960.0 },
-  { label: "Apr 2026 (2026-04)", monthShort: "April", consumption: 387, billed: 12980.0, collected: 12980.0 },
-  { label: "Mar 2026 (2026-03)", monthShort: "March", consumption: 257, billed: 10860.0, collected: 10860.0 },
-  { label: "Feb 2026 (2026-02)", monthShort: "February", consumption: 486, billed: 16576.0, collected: 16576.0 },
-  { label: "Jan 2026 (2026-01)", monthShort: "January", consumption: 297, billed: 12860.0, collected: 12860.0 }
-];
+const DASHBOARD_API_BASE = "http://localhost:5500/api/dashboard";
+
+let currentPeriods = [];
 
 function formatPeso(amount) {
   return `₱${Number(amount || 0).toLocaleString("en-PH", {
@@ -19,69 +9,149 @@ function formatPeso(amount) {
   })}`;
 }
 
-function hydrateDashboardKPIs() {
-  const members = JSON.parse(localStorage.getItem("sawasaCustomerDirectory") || "null");
+function buildLocalDashboardData(year) {
+  const members = JSON.parse(localStorage.getItem("sawasaCustomerDirectory") || "[]");
   const receipts = JSON.parse(localStorage.getItem("sawasaOfficialReceipts") || "[]");
-  const audits = JSON.parse(localStorage.getItem("sawasaReadingAudits") || "null");
-  const tickets = JSON.parse(localStorage.getItem("sawasaComplaintsTickets") || "null");
-  const apps = JSON.parse(localStorage.getItem("sawasaConnectionApplications") || "null");
+  const accounts = JSON.parse(localStorage.getItem("sawasaPaymentAccounts") || "[]");
+  const meters = JSON.parse(localStorage.getItem("sawasaMeterReadings") || "[]");
+  const audits = JSON.parse(localStorage.getItem("sawasaReadingAudits") || "[]");
+  const tickets = JSON.parse(localStorage.getItem("sawasaComplaintsTickets") || "[]");
+  const apps = JSON.parse(localStorage.getItem("sawasaConnectionApplications") || "[]");
 
-  let totalCustomers = 10;
-  let activeCount = 8;
-  let disconnectedCount = 1;
-  let inactiveCount = 1;
+  const totalCustomers = members.length;
+  const activeCount = members.filter((m) => m.status === "Active").length;
+  const disconnectedCount = members.filter((m) => m.status === "Disconnected").length;
+  const inactiveCount = members.filter((m) => m.status === "Inactive").length;
 
-  if (Array.isArray(members) && members.length > 0) {
-    totalCustomers = members.length;
-    activeCount = members.filter((m) => m.status === "Active").length;
-    disconnectedCount = members.filter((m) => m.status === "Disconnected").length;
-    inactiveCount = members.filter((m) => m.status === "Inactive").length;
+  const totalCollected = receipts.reduce((sum, r) => sum + Number(r.amountPaid ?? r.amount_paid ?? 0), 0);
+  const todayStr = new Date().toISOString().split("T")[0];
+  const todayCollected = receipts
+    .filter((r) => String(r.paymentDate || r.payment_date || "").slice(0, 10) === todayStr)
+    .reduce((sum, r) => sum + Number(r.amountPaid ?? r.amount_paid ?? 0), 0);
+
+  let unpaidTotal = 0;
+  let unpaidCount = 0;
+  let overdueCount = 0;
+  let overdueTotal = 0;
+
+  accounts.forEach((acc) => {
+    (acc.bills || []).forEach((b) => {
+      if (b.status === "Unpaid" && Number(b.balance || 0) > 0) {
+        const bal = Number(b.balance);
+        unpaidTotal += bal;
+        unpaidCount += 1;
+        if (b.dueDate && String(b.dueDate) < todayStr) {
+          overdueCount += 1;
+          overdueTotal += bal;
+        }
+      }
+    });
+  });
+
+  const submittedMeters = meters.filter((m) => m.status === "Submitted");
+  const totalConsumption = submittedMeters.reduce((sum, m) => sum + Number(m.consumption || 0), 0);
+
+  const pendingAudits = audits.filter((a) => a.correctionStatus === "Pending (New)").length;
+  const openTickets = tickets.filter((t) => t.status === "Open" || t.status === "In Progress").length;
+  const inProgressApps = apps.filter((a) => !["Installed", "Cancelled"].includes(a.status)).length;
+
+  const monthNames = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December"
+  ];
+  const monthShort = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+  ];
+
+  const periodMap = new Map();
+  for (let m = 12; m >= 1; m--) {
+    const mm = String(m).padStart(2, "0");
+    const key = `${year}-${mm}`;
+    periodMap.set(key, {
+      period: key,
+      label: `${monthShort[m - 1]} ${year} (${key})`,
+      monthShort: monthNames[m - 1],
+      consumption: 0,
+      billed: 0,
+      collected: 0
+    });
   }
 
-  document.getElementById("dashRegisteredCustomers").textContent = totalCustomers;
-  document.getElementById("legendActiveCount").textContent = activeCount;
-  document.getElementById("legendDisconnectedCount").textContent = disconnectedCount;
-  document.getElementById("legendInactiveCount").textContent = inactiveCount;
+  submittedMeters.forEach((m) => {
+    const d = m.readDate ? new Date(m.readDate) : new Date();
+    if (!Number.isNaN(d.getTime())) {
+      const pKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      if (periodMap.has(pKey)) {
+        periodMap.get(pKey).consumption += Number(m.consumption || 0);
+        periodMap.get(pKey).billed += Number(m.estBill || 0);
+      }
+    }
+  });
 
-  drawConnectionDonut(activeCount, disconnectedCount, inactiveCount);
+  receipts.forEach((r) => {
+    const pDate = r.paymentDate || r.payment_date;
+    const d = pDate ? new Date(pDate) : null;
+    if (d && !Number.isNaN(d.getTime())) {
+      const pKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      if (periodMap.has(pKey)) {
+        periodMap.get(pKey).collected += Number(r.amountPaid ?? r.amount_paid ?? 0);
+      }
+    }
+  });
 
-  // Collected payments
-  const addedReceiptsTotal = receipts.reduce((sum, r) => sum + Number(r.amountPaid || 0), 0);
-  const todayStr = new Date().toISOString().split("T")[0];
-  const todayTotal = receipts
-    .filter((r) => r.paymentDate === todayStr)
-    .reduce((sum, r) => sum + Number(r.amountPaid || 0), 0);
+  return {
+    kpis: {
+      totalCustomers,
+      activeCount,
+      disconnectedCount,
+      inactiveCount,
+      totalCollected,
+      todayCollected,
+      unpaidTotal,
+      unpaidCount,
+      overdueCount,
+      overdueTotal,
+      totalConsumption,
+      pendingAudits,
+      openTickets,
+      inProgressApps
+    },
+    periods: Array.from(periodMap.values())
+  };
+}
 
-  document.getElementById("dashTotalCollected").textContent = formatPeso(40166.0 + addedReceiptsTotal);
-  document.getElementById("dashTodayCollected").textContent = `Today: ${formatPeso(todayTotal)}`;
+function renderKPIs(kpis) {
+  document.getElementById("dashRegisteredCustomers").textContent = kpis.totalCustomers ?? 0;
+  document.getElementById("legendActiveCount").textContent = kpis.activeCount ?? 0;
+  document.getElementById("legendDisconnectedCount").textContent = kpis.disconnectedCount ?? 0;
+  document.getElementById("legendInactiveCount").textContent = kpis.inactiveCount ?? 0;
 
-  // Quick action counts
-  const pendingAudits = Array.isArray(audits)
-    ? audits.filter((a) => a.correctionStatus === "Pending (New)").length
-    : 1;
-  const openTickets = Array.isArray(tickets)
-    ? tickets.filter((t) => t.status === "Open" || t.status === "In Progress").length
-    : 2;
-  const inProgressApps = Array.isArray(apps)
-    ? apps.filter((a) => a.status !== "Approved").length
-    : 3;
+  drawConnectionDonut(
+    kpis.activeCount ?? 0,
+    kpis.disconnectedCount ?? 0,
+    kpis.inactiveCount ?? 0
+  );
 
-  document.getElementById("quickPendingApprovals").textContent = `${pendingAudits} pending approval`;
-  document.getElementById("quickOpenTickets").textContent = `${openTickets} open tickets`;
-  document.getElementById("quickInProgressApps").textContent = `${inProgressApps} in progress`;
+  document.getElementById("dashTotalCollected").textContent = formatPeso(kpis.totalCollected || 0);
+  document.getElementById("dashTodayCollected").textContent = `Today: ${formatPeso(kpis.todayCollected || 0)}`;
+
+  document.getElementById("dashUnpaidTotal").textContent = formatPeso(kpis.unpaidTotal || 0);
+  document.getElementById("dashUnpaidMeta").innerHTML =
+    `${kpis.unpaidCount || 0} open bills   <span class="overdue-highlight">${kpis.overdueCount || 0} overdue (${formatPeso(kpis.overdueTotal || 0)})</span>`;
+
+  document.getElementById("dashMonthlyConsumption").textContent = `${Number(kpis.totalConsumption || 0)} m³`;
+
+  document.getElementById("quickPendingApprovals").textContent = `${kpis.pendingAudits || 0} pending approval`;
+  document.getElementById("quickOpenTickets").textContent = `${kpis.openTickets || 0} open tickets`;
+  document.getElementById("quickInProgressApps").textContent = `${kpis.inProgressApps || 0} in progress`;
 }
 
 function drawConnectionDonut(active, disconnected, inactive) {
   const canvas = document.getElementById("connectionDonutCanvas");
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
-  const total = Math.max(1, active + disconnected + inactive);
-
-  const slices = [
-    { value: active, color: "#16a34a" },
-    { value: disconnected, color: "#ef4444" },
-    { value: inactive, color: "#cbd5e1" }
-  ];
+  const total = active + disconnected + inactive;
 
   const cx = canvas.width / 2;
   const cy = canvas.height / 2;
@@ -90,69 +160,98 @@ function drawConnectionDonut(active, disconnected, inactive) {
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  let startAngle = -Math.PI / 2;
-  slices.forEach((slice) => {
-    const sliceAngle = (slice.value / total) * Math.PI * 2;
-    if (sliceAngle > 0) {
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.arc(cx, cy, outerR, startAngle, startAngle + sliceAngle);
-      ctx.closePath();
-      ctx.fillStyle = slice.color;
-      ctx.fill();
-      startAngle += sliceAngle;
-    }
-  });
+  if (total <= 0) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+    ctx.fillStyle = "#e2e8f0";
+    ctx.fill();
+  } else {
+    const slices = [
+      { value: active, color: "#16a34a" },
+      { value: disconnected, color: "#ef4444" },
+      { value: inactive, color: "#cbd5e1" }
+    ];
 
-  // Inner cutout for donut ring
+    let startAngle = -Math.PI / 2;
+    slices.forEach((slice) => {
+      const sliceAngle = (slice.value / total) * Math.PI * 2;
+      if (sliceAngle > 0) {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, outerR, startAngle, startAngle + sliceAngle);
+        ctx.closePath();
+        ctx.fillStyle = slice.color;
+        ctx.fill();
+        startAngle += sliceAngle;
+      }
+    });
+  }
+
   ctx.beginPath();
   ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
   ctx.fillStyle = "#ffffff";
   ctx.fill();
 }
 
-function drawConsumptionChart() {
+let chartCoords = [];
+let hoveredChartIndex = -1;
+
+function getChartPoints(periods) {
+  return [...(periods || [])]
+    .reverse()
+    .map((p) => ({
+      label: p.monthShort || p.period,
+      fullLabel: p.label || p.period,
+      consumption: Number(p.consumption || 0),
+      billed: Number(p.billed || 0),
+      collected: Number(p.collected || 0)
+    }));
+}
+
+function drawConsumptionChart(periods) {
   const canvas = document.getElementById("consumptionChart");
-  if (!canvas) return;
+  const stage = document.getElementById("consumptionChartStage");
+  if (!canvas || !stage) return;
+
+  const dpr = window.devicePixelRatio || 1;
+  const cssWidth = Math.max(320, stage.clientWidth || 900);
+  const cssHeight = Math.max(260, stage.clientHeight || 340);
+
+  canvas.width = Math.round(cssWidth * dpr);
+  canvas.height = Math.round(cssHeight * dpr);
+
   const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  const points = [
-    { label: "January", value: 21 },
-    { label: "February", value: 48 },
-    { label: "March", value: 40 },
-    { label: "April", value: 18 },
-    { label: "May", value: 70 },
-    { label: "June", value: 27 },
-    { label: "July", value: 62 }
-  ];
-
-  const w = canvas.width;
-  const h = canvas.height;
-  const padLeft = 48;
+  const points = getChartPoints(periods);
+  const padLeft = 54;
   const padRight = 24;
-  const padTop = 26;
-  const padBottom = 38;
-  const plotW = w - padLeft - padRight;
-  const plotH = h - padTop - padBottom;
-  const maxVal = 70;
+  const padTop = 28;
+  const padBottom = 42;
+  const plotW = cssWidth - padLeft - padRight;
+  const plotH = cssHeight - padTop - padBottom;
 
-  ctx.clearRect(0, 0, w, h);
+  const rawMax = Math.max(10, ...points.map((pt) => pt.consumption));
+  const step = Math.max(5, Math.ceil(rawMax / 8 / 5) * 5);
+  const maxVal = Math.max(step, Math.ceil(rawMax / step) * step);
 
-  // Unit label m3 at top-left
+  ctx.clearRect(0, 0, cssWidth, cssHeight);
+
+  // Unit label m³
   ctx.fillStyle = "#334155";
-  ctx.font = "500 12px 'Segoe UI', sans-serif";
+  ctx.font = "600 12px 'Segoe UI', sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText("m3", 12, 16);
+  ctx.fillText("m³", 14, 16);
 
-  // Horizontal gridlines & Y-axis ticks (5 to 70)
+  // Horizontal gridlines & Y-axis labels
   ctx.font = "500 11px 'Segoe UI', sans-serif";
-  for (let v = 5; v <= maxVal; v += 5) {
-    const y = padTop + plotH - (v / maxVal) * plotH;
+  for (let v = 0; v <= maxVal; v += step) {
+    const y = Math.round(padTop + plotH - (v / maxVal) * plotH) + 0.5;
 
     ctx.beginPath();
     ctx.moveTo(padLeft, y);
-    ctx.lineTo(w - padRight, y);
-    ctx.strokeStyle = v === 5 ? "#94a3b8" : "#e2e8f0";
+    ctx.lineTo(cssWidth - padRight, y);
+    ctx.strokeStyle = v === 0 ? "#94a3b8" : "#e2e8f0";
     ctx.lineWidth = 1;
     ctx.stroke();
 
@@ -161,80 +260,194 @@ function drawConsumptionChart() {
     ctx.fillText(String(v), padLeft - 8, y + 4);
   }
 
-  // Left vertical axis line
+  // Left Y-axis line
+  const axisX = Math.round(padLeft) + 0.5;
   ctx.beginPath();
-  ctx.moveTo(padLeft, padTop);
-  ctx.lineTo(padLeft, padTop + plotH);
+  ctx.moveTo(axisX, padTop);
+  ctx.lineTo(axisX, padTop + plotH);
   ctx.strokeStyle = "#94a3b8";
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  // Compute point coordinates
-  const coords = points.map((pt, idx) => {
-    const x = padLeft + (idx / (points.length - 1)) * plotW;
-    const y = padTop + plotH - (pt.value / maxVal) * plotH;
+  if (points.length === 0) {
+    chartCoords = [];
+    return;
+  }
+
+  chartCoords = points.map((pt, idx) => {
+    const x =
+      points.length === 1
+        ? padLeft + plotW / 2
+        : padLeft + (idx / (points.length - 1)) * plotW;
+    const y = padTop + plotH - (pt.consumption / maxVal) * plotH;
     return { x, y, ...pt };
   });
 
-  // Soft sky-blue area fill under curve
+  // Area fill under curve
   ctx.beginPath();
-  ctx.moveTo(coords[0].x, padTop + plotH);
-  coords.forEach((pt) => ctx.lineTo(pt.x, pt.y));
-  ctx.lineTo(coords[coords.length - 1].x, padTop + plotH);
+  ctx.moveTo(chartCoords[0].x, padTop + plotH);
+  chartCoords.forEach((pt) => ctx.lineTo(pt.x, pt.y));
+  ctx.lineTo(chartCoords[chartCoords.length - 1].x, padTop + plotH);
   ctx.closePath();
-  ctx.fillStyle = "rgba(125, 211, 252, 0.35)";
+  ctx.fillStyle = "rgba(14, 165, 233, 0.18)";
   ctx.fill();
 
-  // Smooth curve line
+  // Smooth curve stroke
   ctx.beginPath();
-  ctx.moveTo(coords[0].x, coords[0].y);
-  for (let i = 0; i < coords.length - 1; i++) {
-    const curr = coords[i];
-    const next = coords[i + 1];
+  ctx.moveTo(chartCoords[0].x, chartCoords[0].y);
+  for (let i = 0; i < chartCoords.length - 1; i++) {
+    const curr = chartCoords[i];
+    const next = chartCoords[i + 1];
     const midX = (curr.x + next.x) / 2;
     ctx.bezierCurveTo(midX, curr.y, midX, next.y, next.x, next.y);
   }
   ctx.strokeStyle = "#0284c7";
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2.25;
   ctx.stroke();
 
-  // Data value labels & month labels
-  coords.forEach((pt) => {
-    ctx.fillStyle = "#1e293b";
-    ctx.font = "500 11px 'Segoe UI', sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(String(pt.value), pt.x, pt.y - 8);
+  // Vertical hover guide line
+  if (hoveredChartIndex >= 0 && chartCoords[hoveredChartIndex]) {
+    const activePt = chartCoords[hoveredChartIndex];
+    ctx.beginPath();
+    ctx.moveTo(activePt.x, padTop);
+    ctx.lineTo(activePt.x, padTop + plotH);
+    ctx.strokeStyle = "rgba(2, 132, 199, 0.35)";
+    ctx.setLineDash([4, 4]);
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
 
-    ctx.font = "500 12px 'Segoe UI', sans-serif";
-    ctx.fillText(pt.label, pt.x, padTop + plotH + 22);
+  // Points, value labels, and month labels
+  const labelStep = points.length > 8 ? 2 : 1;
+  chartCoords.forEach((pt, idx) => {
+    const isHovered = idx === hoveredChartIndex;
+
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, isHovered ? 6 : 4, 0, Math.PI * 2);
+    ctx.fillStyle = isHovered ? "#0369a1" : "#0284c7";
+    ctx.fill();
+
+    if (isHovered) {
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 10, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(2, 132, 199, 0.2)";
+      ctx.fill();
+    }
+
+    ctx.fillStyle = "#0f172a";
+    ctx.font = isHovered ? "700 12px 'Segoe UI', sans-serif" : "500 11px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(String(pt.consumption), pt.x, pt.y - 10);
+
+    if (idx % labelStep === 0 || isHovered) {
+      ctx.fillStyle = isHovered ? "#0284c7" : "#334155";
+      ctx.font = isHovered ? "700 11px 'Segoe UI', sans-serif" : "500 11px 'Segoe UI', sans-serif";
+      ctx.fillText(pt.label, pt.x, padTop + plotH + 22);
+    }
   });
 }
 
-function renderPeriodTable() {
+function setupChartInteractivity() {
+  const canvas = document.getElementById("consumptionChart");
+  const tooltip = document.getElementById("consumptionTooltip");
+  if (!canvas || !tooltip) return;
+
+  canvas.addEventListener("mousemove", (e) => {
+    if (!chartCoords.length) return;
+    const rect = canvas.getBoundingClientRect();
+    const mouseX = e.clientX - rect.left;
+
+    let closestIdx = 0;
+    let minDist = Infinity;
+    chartCoords.forEach((pt, idx) => {
+      const dist = Math.abs(pt.x - mouseX);
+      if (dist < minDist) {
+        minDist = dist;
+        closestIdx = idx;
+      }
+    });
+
+    hoveredChartIndex = closestIdx;
+    const activePt = chartCoords[closestIdx];
+    drawConsumptionChart(currentPeriods);
+
+    tooltip.innerHTML = `
+      <div><strong>${activePt.fullLabel}</strong></div>
+      <div>Consumption: <strong>${activePt.consumption} m³</strong></div>
+      <div>Billed: <strong>${formatPeso(activePt.billed)}</strong></div>
+      <div>Collected: <strong>${formatPeso(activePt.collected)}</strong></div>
+    `;
+    tooltip.style.left = `${activePt.x}px`;
+    tooltip.style.top = `${activePt.y}px`;
+    tooltip.classList.add("visible");
+  });
+
+  canvas.addEventListener("mouseleave", () => {
+    hoveredChartIndex = -1;
+    tooltip.classList.remove("visible");
+    drawConsumptionChart(currentPeriods);
+  });
+
+  window.addEventListener("resize", () => {
+    drawConsumptionChart(currentPeriods);
+  });
+}
+
+function renderPeriodTable(periods) {
   const tbody = document.getElementById("dashboardPeriodBody");
   if (!tbody) return;
 
-  tbody.innerHTML = basePeriods2026
+  const list = periods || [];
+  if (list.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="4" style="text-align: center; color: var(--muted); padding: 1.5rem;">
+          No billing period data available yet.
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  tbody.innerHTML = list
     .map(
       (row) => `
         <tr>
           <td>${row.label}</td>
-          <td>${row.consumption} m³</td>
-          <td>${formatPeso(row.billed)}</td>
-          <td>${formatPeso(row.collected)}</td>
+          <td>${Number(row.consumption || 0)} m³</td>
+          <td>${formatPeso(row.billed || 0)}</td>
+          <td>${formatPeso(row.collected || 0)}</td>
         </tr>
       `
     )
     .join("");
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-  hydrateDashboardKPIs();
-  drawConsumptionChart();
-  renderPeriodTable();
+async function loadDashboard() {
+  const year = document.getElementById("dashboardYearSelect")?.value || "2026";
+  let data = null;
+
+  try {
+    const res = await fetch(`${DASHBOARD_API_BASE}?year=${encodeURIComponent(year)}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    data = await res.json();
+  } catch (err) {
+    console.warn("Dashboard API offline, using localStorage data:", err.message);
+    data = buildLocalDashboardData(year);
+  }
+
+  currentPeriods = data.periods || [];
+  renderKPIs(data.kpis || {});
+  drawConsumptionChart(currentPeriods);
+  renderPeriodTable(currentPeriods);
+}
+
+document.addEventListener("DOMContentLoaded", () => { 
+  setupChartInteractivity();
+  loadDashboard();
 
   document.getElementById("dashboardYearSelect")?.addEventListener("change", () => {
-    renderPeriodTable();
-    drawConsumptionChart();
+    loadDashboard();
   });
 });

@@ -1,78 +1,184 @@
 const CONNECTIONS_STORAGE_KEY = "sawasaConnectionApplications";
-
-const defaultApplications = [
-  {
-    appNo: "APP-2026-0001",
-    dateApplied: "Nov 12, 2026",
-    type: "Reconnection",
-    applicantName: "Ako pa ba?",
-    address: "9 Narra Lane",
-    zone: "Zone B - San Isidro",
-    phone: "09616416541",
-    email: "",
-    meterNo: "MTR-51289",
-    pipeSize: "1/2 inch",
-    initialReading: 1277,
-    inspector: "",
-    installDate: "",
-    serviceFee: 500,
-    feeStatus: "Unpaid",
-    status: "Pending",
-    remarks: ""
-  },
-  {
-    appNo: "APP-2026-0002",
-    dateApplied: "Nov 12, 2026",
-    type: "New Connection",
-    applicantName: "Di pinili Hardware & Supply",
-    address: "67 Rizal Ave.",
-    zone: "Zone A - Poblacion",
-    phone: "09171234567",
-    email: "dipinili@example.com",
-    meterNo: "",
-    pipeSize: "3/4 inch",
-    initialReading: 0,
-    inspector: "Engr. R. Magno",
-    installDate: "",
-    serviceFee: 2500,
-    feeStatus: "Paid",
-    status: "Inspection",
-    remarks: "Site inspection scheduled."
-  },
-  {
-    appNo: "APP-2026-0003",
-    dateApplied: "Nov 12, 2026",
-    type: "New Connection",
-    applicantName: "Gibiyaan Di pinili",
-    address: "214 Molave St.",
-    zone: "Zone B - San Isidro",
-    phone: "09189876543",
-    email: "",
-    meterNo: "",
-    pipeSize: "3/4 inch",
-    initialReading: 0,
-    inspector: "Engr. R. Magno",
-    installDate: "2026-11-15",
-    serviceFee: 2500,
-    feeStatus: "Paid",
-    status: "Approved",
-    remarks: "Approved for service connection."
-  }
-];
+const CUSTOMERS_STORAGE_KEY = "sawasaCustomerDirectory";
+const CONNECTIONS_API_BASE = "http://localhost:5500/api/connections";
 
 let selectedAppType = "All";
+let currentApps = [];
 
-function getApplications() {
-  const saved = localStorage.getItem(CONNECTIONS_STORAGE_KEY);
-  if (!saved) {
-    localStorage.setItem(CONNECTIONS_STORAGE_KEY, JSON.stringify(defaultApplications));
-    return structuredClone(defaultApplications);
-  }
-  return JSON.parse(saved);
+function fromDbApp(row) {
+  return {
+    id: row.id,
+    appNo: row.app_no,
+    dateApplied: row.date_applied || (row.created_at ? new Date(row.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : ""),
+    type: row.app_type,
+    applicantName: row.applicant_name,
+    address: row.address,
+    zone: row.zone || "",
+    phone: row.phone || "",
+    email: row.email || "",
+    meterNo: row.meter_no || "",
+    pipeSize: row.pipe_size || "",
+    initialReading: Number(row.initial_reading ?? 0),
+    inspector: row.inspector || "",
+    installDate: row.install_date ? String(row.install_date).slice(0, 10) : "",
+    serviceFee: Number(row.service_fee ?? 0),
+    feeStatus: row.fee_status || "Unpaid",
+    status: row.status || "Pending",
+    remarks: row.remarks || "",
+    linkedCustomerId: row.linked_customer_id || null
+  };
 }
 
-function saveApplications(list) {
+function toDbAppPayload(app) {
+  return {
+    app_no: app.appNo,
+    date_applied: app.dateApplied,
+    app_type: app.type,
+    applicant_name: app.applicantName,
+    address: app.address,
+    zone: app.zone || null,
+    phone: app.phone || null,
+    email: app.email || null,
+    meter_no: app.meterNo || null,
+    pipe_size: app.pipeSize || null,
+    initial_reading: Number(app.initialReading ?? 0),
+    inspector: app.inspector || null,
+    install_date: app.installDate || null,
+    service_fee: Number(app.serviceFee ?? 0),
+    fee_status: app.feeStatus || "Unpaid",
+    status: app.status || "Pending",
+    remarks: app.remarks || null,
+    linked_customer_id: app.linkedCustomerId || null
+  };
+}
+
+function fromDbCustomerRow(row) {
+  return {
+    id: row.id,
+    accountId: row.account_id,
+    firstName: row.first_name,
+    lastName: row.last_name,
+    address: row.address,
+    zone: row.zone || "",
+    classification: row.classification || "Residential",
+    contact: row.primary_contact || "",
+    email: row.email || "",
+    meterSerial: row.meter_serial || "",
+    pipeSize: row.pipe_size || "",
+    initialReading: Number(row.initial_reading || 0),
+    status: row.status || "Active",
+    statusReason: row.status_reason || "",
+    totalDue: Number(row.total_due || 0),
+    bills: [],
+    readings: [],
+    payments: [],
+    complaints: []
+  };
+}
+
+function saveLocalApps(list) {
   localStorage.setItem(CONNECTIONS_STORAGE_KEY, JSON.stringify(list));
+}
+
+function getLocalApps() {
+  const saved = localStorage.getItem(CONNECTIONS_STORAGE_KEY);
+  return saved ? JSON.parse(saved) : [];
+}
+
+function syncCustomerToLocalStorage(app, dbCustomer = null) {
+  const members = JSON.parse(localStorage.getItem(CUSTOMERS_STORAGE_KEY) || "[]");
+
+  if (dbCustomer) {
+    const mapped = fromDbCustomerRow(dbCustomer);
+    const existingIdx = members.findIndex((m) => m.accountId === mapped.accountId);
+    if (existingIdx !== -1) {
+      members[existingIdx] = { ...members[existingIdx], ...mapped };
+    } else {
+      members.unshift(mapped);
+    }
+    localStorage.setItem(CUSTOMERS_STORAGE_KEY, JSON.stringify(members));
+    return mapped.accountId;
+  }
+
+  // Offline fallback registration when backend API is unreachable
+  if (app.linkedCustomerId) return app.linkedCustomerId;
+
+  const parts = String(app.applicantName || "Customer").trim().split(/\s+/).filter(Boolean);
+  const firstName = parts[0] || "Customer";
+  const lastName = parts.length > 1 ? parts.slice(1).join(" ") : "—";
+
+  const existingIdx = members.findIndex(
+    (m) =>
+      (app.meterNo && m.meterSerial === app.meterNo) ||
+      (`${m.firstName} ${m.lastName}`.toLowerCase() === String(app.applicantName).toLowerCase())
+  );
+
+  if (existingIdx !== -1 && app.type === "Reconnection") {
+    members[existingIdx].status = "Active";
+    if (app.meterNo) members[existingIdx].meterSerial = app.meterNo;
+    localStorage.setItem(CUSTOMERS_STORAGE_KEY, JSON.stringify(members));
+    return members[existingIdx].accountId;
+  }
+
+  const generatedId = `LWD-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+  members.unshift({
+    id: null,
+    accountId: generatedId,
+    firstName,
+    lastName,
+    address: app.address,
+    zone: app.zone || "",
+    classification: "Residential",
+    contact: app.phone || "",
+    email: app.email || "",
+    meterSerial: app.meterNo || "",
+    pipeSize: app.pipeSize || "",
+    initialReading: Number(app.initialReading || 0),
+    status: "Active",
+    statusReason: `Installed via ${app.appNo}`,
+    totalDue: 0,
+    bills: [],
+    readings: [],
+    payments: [],
+    complaints: []
+  });
+  localStorage.setItem(CUSTOMERS_STORAGE_KEY, JSON.stringify(members));
+  return generatedId;
+}
+
+async function loadApplications() {
+  try {
+    const res = await fetch(CONNECTIONS_API_BASE);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rows = await res.json();
+    currentApps = rows.map(fromDbApp);
+    saveLocalApps(currentApps);
+  } catch (err) {
+    console.warn("Connections API offline, using localStorage cache:", err.message);
+    currentApps = getLocalApps();
+  }
+  renderApplicationsTable();
+}
+
+async function createApplicationApi(app) {
+  const res = await fetch(CONNECTIONS_API_BASE, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(toDbAppPayload(app))
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return fromDbApp(await res.json());
+}
+
+async function updateApplicationApi(id, app) {
+  if (!id) return null;
+  const res = await fetch(`${CONNECTIONS_API_BASE}/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(toDbAppPayload(app))
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return await res.json(); // { application, customer, autoRegistered }
 }
 
 function formatPeso(amount) {
@@ -88,9 +194,7 @@ function renderApplicationsTable() {
   const query = (document.getElementById("appSearchInput")?.value || "").trim().toLowerCase();
   if (!tbody) return;
 
-  const apps = getApplications();
-
-  const filtered = apps.filter((app) => {
+  const filtered = currentApps.filter((app) => {
     const matchesType = selectedAppType === "All" || app.type === selectedAppType;
     const matchesSearch =
       !query ||
@@ -120,7 +224,7 @@ function renderApplicationsTable() {
 
   tbody.innerHTML = filtered
     .map((app) => {
-      const actualIndex = apps.findIndex((item) => item.appNo === app.appNo);
+      const actualIndex = currentApps.findIndex((item) => item.appNo === app.appNo);
       const meterLine = app.meterNo
         ? `Meter: ${app.meterNo} · ${app.pipeSize}`
         : `Meter unassigned · ${app.pipeSize}`;
@@ -135,6 +239,10 @@ function renderApplicationsTable() {
         statusHtml = `<span class="app-status-badge status-inspection">⚠ Inspection</span>`;
       } else if (app.status === "Approved") {
         statusHtml = `<span class="app-status-badge status-approved">✓ Approved</span>`;
+      } else if (app.status === "Installed") {
+        statusHtml = `<span class="app-status-badge status-installed">✓ Installed</span>`;
+      } else if (app.status === "Cancelled") {
+        statusHtml = `<span class="app-status-badge status-cancelled">✕ Cancelled</span>`;
       }
 
       return `
@@ -146,7 +254,7 @@ function renderApplicationsTable() {
           <td><strong>${app.type}</strong></td>
           <td>
             <div class="cell-strong">${app.applicantName}</div>
-            <div class="cell-small">${app.zone} · ${app.address},<br />${app.zone}</div>
+            <div class="cell-small">${app.zone} · ${app.address}</div>
           </td>
           <td>
             <div>${meterLine}</div>
@@ -170,8 +278,7 @@ function renderApplicationsTable() {
 }
 
 window.openUpdateModal = function (index) {
-  const apps = getApplications();
-  const app = apps[index];
+  const app = currentApps[index];
   if (!app) return;
 
   document.getElementById("updateAppIndex").value = index;
@@ -194,22 +301,15 @@ function populateDisconnectedCustomers() {
   const select = document.getElementById("reconCustomerSelect");
   if (!select) return;
 
-  const savedMembers = JSON.parse(localStorage.getItem("sawasaCustomerDirectory") || "[]");
+  const savedMembers = JSON.parse(localStorage.getItem(CUSTOMERS_STORAGE_KEY) || "[]");
   const disconnectedFromDir = savedMembers.filter((m) => m.status === "Disconnected");
-
-  const fallbackDisconnected = [
-    { accountId: "ACC-2041", firstName: "Carlos", lastName: "Mendoza", address: "Zone B - San Isidro", meterSerial: "MTR-44102" },
-    { accountId: "ACC-2088", firstName: "Liza", lastName: "Bautista", address: "Zone A - Poblacion", meterSerial: "MTR-44918" }
-  ];
-
-  const optionsList = disconnectedFromDir.length ? disconnectedFromDir : fallbackDisconnected;
 
   select.innerHTML =
     `<option value="">-- Choose Disconnected Customer --</option>` +
-    optionsList
+    disconnectedFromDir
       .map(
         (c) =>
-          `<option value="${c.accountId}" data-name="${c.firstName} ${c.lastName}" data-address="${c.address}" data-meter="${c.meterSerial || "MTR-51300"}">
+          `<option value="${c.accountId}" data-name="${c.firstName} ${c.lastName}" data-address="${c.address}" data-zone="${c.zone || "Zone B - San Isidro"}" data-phone="${c.contact || ""}" data-meter="${c.meterSerial || ""}">
             ${c.accountId} - ${c.firstName} ${c.lastName} (${c.address})
           </option>`
       )
@@ -230,7 +330,7 @@ function getTodayFormatted() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  renderApplicationsTable();
+  loadApplications();
 
   document.getElementById("appSearchInput")?.addEventListener("input", renderApplicationsTable);
 
@@ -243,35 +343,58 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  // Update Modal handlers
   document.getElementById("cancelUpdateModalBtn")?.addEventListener("click", () => {
     document.getElementById("updateAppModal").classList.remove("open");
   });
 
-  document.getElementById("updateAppForm")?.addEventListener("submit", (e) => {
+  document.getElementById("updateAppForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const apps = getApplications();
     const idx = Number(document.getElementById("updateAppIndex").value);
-    if (!apps[idx]) return;
+    const existing = currentApps[idx];
+    if (!existing) return;
 
-    apps[idx] = {
-      ...apps[idx],
+    const updatedApp = {
+      ...existing,
       status: document.getElementById("updStatus").value,
       inspector: document.getElementById("updInspector").value.trim(),
       meterNo: document.getElementById("updMeterNo").value.trim(),
-      pipeSize: document.getElementById("updPipeSize").value.trim() || apps[idx].pipeSize,
+      pipeSize: document.getElementById("updPipeSize").value.trim() || existing.pipeSize,
       initialReading: Number(document.getElementById("updInitialReading").value || 0),
       installDate: document.getElementById("updInstallDate").value,
       feeStatus: document.getElementById("updFeeStatus").value,
       remarks: document.getElementById("updRemarks").value.trim()
     };
 
-    saveApplications(apps);
+    try {
+      if (updatedApp.id) {
+        const resData = await updateApplicationApi(updatedApp.id, updatedApp);
+        const savedApp = fromDbApp(resData.application);
+        currentApps[idx] = savedApp;
+
+        if (savedApp.status === "Installed" && (resData.autoRegistered || resData.customer)) {
+          const accId = syncCustomerToLocalStorage(savedApp, resData.customer);
+          alert(`Application marked Installed. Customer registered/updated in Customer Management (${accId}).`);
+        }
+      } else {
+        if (updatedApp.status === "Installed" && !updatedApp.linkedCustomerId) {
+          updatedApp.linkedCustomerId = syncCustomerToLocalStorage(updatedApp, null);
+          alert(`Application marked Installed. Customer registered in Customer Management (${updatedApp.linkedCustomerId}).`);
+        }
+        currentApps[idx] = updatedApp;
+      }
+    } catch (err) {
+      console.warn("Application update API error, saving locally:", err.message);
+      if (updatedApp.status === "Installed" && !updatedApp.linkedCustomerId) {
+        updatedApp.linkedCustomerId = syncCustomerToLocalStorage(updatedApp, null);
+      }
+      currentApps[idx] = updatedApp;
+    }
+
+    saveLocalApps(currentApps);
     renderApplicationsTable();
     document.getElementById("updateAppModal").classList.remove("open");
   });
 
-  // Reconnection Modal handlers
   document.getElementById("openReconnectionBtn")?.addEventListener("click", () => {
     populateDisconnectedCustomers();
     document.getElementById("reconnectionForm")?.reset();
@@ -282,23 +405,22 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("reconnectionModal").classList.remove("open");
   });
 
-  document.getElementById("reconnectionForm")?.addEventListener("submit", (e) => {
+  document.getElementById("reconnectionForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const select = document.getElementById("reconCustomerSelect");
     const chosenOption = select.options[select.selectedIndex];
     if (!select.value) return;
 
-    const apps = getApplications();
     const newRecon = {
-      appNo: generateNextAppNo(apps),
+      appNo: generateNextAppNo(currentApps),
       dateApplied: getTodayFormatted(),
       type: "Reconnection",
       applicantName: chosenOption.dataset.name || "Disconnected Customer",
       address: chosenOption.dataset.address || "Poblacion",
-      zone: "Zone B - San Isidro",
-      phone: "09616416541",
+      zone: chosenOption.dataset.zone || "Zone B - San Isidro",
+      phone: chosenOption.dataset.phone || "",
       email: "",
-      meterNo: chosenOption.dataset.meter || "MTR-51300",
+      meterNo: chosenOption.dataset.meter || "",
       pipeSize: "1/2 inch",
       initialReading: 0,
       inspector: "",
@@ -306,16 +428,23 @@ document.addEventListener("DOMContentLoaded", () => {
       serviceFee: 500,
       feeStatus: "Unpaid",
       status: "Pending",
-      remarks: document.getElementById("reconRemarks").value.trim()
+      remarks: document.getElementById("reconRemarks").value.trim(),
+      linkedCustomerId: null
     };
 
-    apps.unshift(newRecon);
-    saveApplications(apps);
+    try {
+      const created = await createApplicationApi(newRecon);
+      currentApps.unshift(created);
+    } catch (err) {
+      console.warn("Connection create API error, saving locally:", err.message);
+      currentApps.unshift(newRecon);
+    }
+
+    saveLocalApps(currentApps);
     renderApplicationsTable();
     document.getElementById("reconnectionModal").classList.remove("open");
   });
 
-  // New Application Modal handlers
   document.getElementById("openNewAppBtn")?.addEventListener("click", () => {
     document.getElementById("newApplicationForm")?.reset();
     document.getElementById("newApplicationModal").classList.add("open");
@@ -325,12 +454,11 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("newApplicationModal").classList.remove("open");
   });
 
-  document.getElementById("newApplicationForm")?.addEventListener("submit", (e) => {
+  document.getElementById("newApplicationForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const apps = getApplications();
 
     const newApp = {
-      appNo: generateNextAppNo(apps),
+      appNo: generateNextAppNo(currentApps),
       dateApplied: getTodayFormatted(),
       type: "New Connection",
       applicantName: document.getElementById("newApplicantName").value.trim(),
@@ -346,11 +474,19 @@ document.addEventListener("DOMContentLoaded", () => {
       serviceFee: 2500,
       feeStatus: "Unpaid",
       status: "Pending",
-      remarks: document.getElementById("newAppRemarks").value.trim()
+      remarks: document.getElementById("newAppRemarks").value.trim(),
+      linkedCustomerId: null
     };
 
-    apps.unshift(newApp);
-    saveApplications(apps);
+    try {
+      const created = await createApplicationApi(newApp);
+      currentApps.unshift(created);
+    } catch (err) {
+      console.warn("Connection create API error, saving locally:", err.message);
+      currentApps.unshift(newApp);
+    }
+
+    saveLocalApps(currentApps);
     renderApplicationsTable();
     document.getElementById("newApplicationModal").classList.remove("open");
   });
