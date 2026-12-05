@@ -3,6 +3,7 @@ const COMPLAINTS_API_BASE = "http://localhost:5500/api/complaints";
 
 let selectedTicketStatus = "All";
 let currentTickets = [];
+let selectedComplaintAccountId = null;
 
 function formatTimestamp(val) {
   const dateObj = val ? new Date(val) : new Date();
@@ -20,6 +21,7 @@ function fromDbTicket(row) {
   return {
     id: row.id,
     ticketNo: row.ticket_no,
+    accountId: row.account_id || null,
     createdAt: formatTimestamp(row.created_at),
     category: row.category,
     severity: row.severity,
@@ -36,6 +38,7 @@ function fromDbTicket(row) {
 function toDbTicketPayload(ticket) {
   return {
     ticket_no: ticket.ticketNo,
+    account_id: ticket.accountId || null,
     category: ticket.category,
     severity: ticket.severity,
     reporter_name: ticket.reporterName,
@@ -217,11 +220,13 @@ document.addEventListener("DOMContentLoaded", () => {
   // Log Complaint Modal
   document.getElementById("openLogComplaintBtn")?.addEventListener("click", () => {
     populateExistingCustomers();
+    selectedComplaintAccountId = null;
     document.getElementById("logComplaintForm")?.reset();
     document.getElementById("logComplaintModal").classList.add("open");
   });
 
   document.getElementById("linkCustomerSelect")?.addEventListener("change", (e) => {
+    selectedComplaintAccountId = e.target.value || null;
     const opt = e.target.options[e.target.selectedIndex];
     if (!e.target.value) return;
     document.getElementById("logReporterName").value = opt.dataset.name || "";
@@ -240,6 +245,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const newTicket = {
       id: null,
       ticketNo: `CMP-2026-${nextNum}`,
+      accountId: selectedComplaintAccountId || null,
       createdAt: formatTimestamp(new Date()),
       category: document.getElementById("logCategorySelect").value,
       severity: document.getElementById("logSeveritySelect").value,

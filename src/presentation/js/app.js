@@ -136,3 +136,33 @@ async function loadSidebar() {
 }
 
 document.addEventListener("DOMContentLoaded", loadSidebar);
+
+async function syncSystemSettingsCache() {
+  try {
+    const res = await fetch("http://localhost:5500/api/settings");
+    if (!res.ok) return;
+    const row = await res.json();
+    localStorage.setItem(
+      "sawasaSystemSettings",
+      JSON.stringify({
+        districtName: row.district_name ?? "",
+        tinHeader: row.tin_header ?? "",
+        officeAddress: row.office_address ?? "",
+        contactNumber: row.contact_number ?? "",
+        officialEmail: row.official_email ?? "",
+        currencySymbol: row.currency_symbol ?? "₱",
+        minAllowance: row.min_allowance ?? 10,
+        resMinCharge: row.res_min_charge ?? 220,
+        resExcessRate: row.res_excess_rate ?? 28,
+        comMinCharge: row.com_min_charge ?? 440,
+        comExcessRate: row.com_excess_rate ?? 45,
+        instMinCharge: row.inst_min_charge ?? 350,
+        instExcessRate: row.inst_excess_rate ?? 35
+      })
+    );
+  } catch {
+    // Keep existing localStorage cache if server is offline
+  }
+}
+
+document.addEventListener("DOMContentLoaded", syncSystemSettingsCache);

@@ -124,8 +124,17 @@ window.openDuplicateReceipt = function (index) {
   const rec = visibleHistoryRecords[index];
   if (!rec) return;
 
+  const sys = JSON.parse(localStorage.getItem("sawasaSystemSettings") || "{}");
+  const headerBlock = sys.districtName
+    ? `<div style="margin-bottom:0.65rem;padding-bottom:0.5rem;border-bottom:1px dashed #cbd5e1;font-size:0.82rem;">
+         <strong>${sys.districtName}</strong>${sys.tinHeader ? ` · ${sys.tinHeader}` : ""}<br />
+         ${sys.officeAddress || ""}${sys.contactNumber ? ` · ${sys.contactNumber}` : ""}
+       </div>`
+    : "";
+
   const modalBody = document.getElementById("receiptModalBody");
   modalBody.innerHTML = `
+    ${headerBlock}
     <div class="receipt-row"><span>OR Number:</span><strong>${rec.orNumber}</strong></div>
     <div class="receipt-row"><span>Customer:</span><strong>${rec.customerName}</strong></div>
     <div class="receipt-row"><span>Payor:</span><span>${rec.payorName}</span></div>

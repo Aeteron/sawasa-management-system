@@ -337,13 +337,34 @@ function renderMemberDetailView() {
   renderDetailTabRecords(member);
 }
 
-window.openMemberDetail = function (accountId) {
+window.openMemberDetail = async function (accountId) {
   activeMemberId = accountId;
   activeDetailTab = "bills";
   document.querySelectorAll("#customerDetailTabs .detail-tab-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tab === "bills");
   });
   renderMemberDetailView();
+
+  const member = currentMembers.find((m) => m.accountId === accountId);
+  if (!member) return;
+
+  try {
+    const res = await fetch(`${CUSTOMERS_API_BASE}/${encodeURIComponent(accountId)}/records`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const records = await res.json();
+
+    member.bills = Array.isArray(records.bills) ? records.bills : [];
+    member.readings = Array.isArray(records.readings) ? records.readings : [];
+    member.payments = Array.isArray(records.payments) ? records.payments : [];
+    member.complaints = Array.isArray(records.complaints) ? records.complaints : [];
+
+    saveLocalMembers(currentMembers);
+    if (activeMemberId === accountId) {
+      renderMemberDetailView();
+    }
+  } catch (err) {
+    console.warn("Could not load customer sub-records:", err.message);
+  }
 };
 
 function closeMemberDetailView() {

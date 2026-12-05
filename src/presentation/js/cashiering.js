@@ -284,12 +284,23 @@ async function handlePaymentSubmit(event) {
 
   updatePaymentTotals();
 
+  const sys = JSON.parse(localStorage.getItem("sawasaSystemSettings") || "{}");
+  const headerBlock = sys.districtName
+    ? `<div style="margin-bottom:0.5rem;padding-bottom:0.5rem;border-bottom:1px dashed #cbd5e1;font-size:0.82rem;">
+         <strong>${sys.districtName}</strong>${sys.tinHeader ? ` · ${sys.tinHeader}` : ""}<br />
+         ${sys.officeAddress || ""}${sys.contactNumber ? ` · ${sys.contactNumber}` : ""}
+       </div>`
+    : "";
+
   const banner = document.getElementById("receiptBanner");
   banner.innerHTML = `
+    ${headerBlock}
     <strong>Official Receipt Issued: ${orNumber}</strong><br />
     Payor: ${payorName} · Paid: ${formatPesoExact(selectedTotal)} · Tendered: ${formatPesoExact(tendered)} · Change: ${formatPesoExact(change)} · Method: ${paymentMethod} (${paymentDate})
   `;
   banner.classList.add("visible");
+
+  
 }
 
 document.addEventListener("DOMContentLoaded", () => {

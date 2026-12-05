@@ -145,7 +145,7 @@ app.get("/api/customers", async (req, res) => {
   }
 });
 
-// POST a new customer
+// POST a new customer + create Pending meter reading row
 app.post("/api/customers", async (req, res) => {
   try {
     const {
@@ -188,7 +188,26 @@ app.post("/api/customers", async (req, res) => {
         Number(total_due || 0)
       ]
     );
-    res.status(201).json(result.rows[0]);
+
+    const newCust = result.rows[0];
+    const custFullName = `${newCust.first_name || ""} ${newCust.last_name || ""}`.trim() || "Customer";
+    await pool.query(
+      `INSERT INTO meter_readings (
+        account_no, customer_name, zone, classification,
+        assigned_to_me, previous_reading, three_month_avg, status
+      )
+      VALUES ($1, $2, $3, $4, TRUE, $5, 0, 'Pending')
+      ON CONFLICT (account_no) DO NOTHING`,
+      [
+        newCust.account_id,
+        custFullName,
+        newCust.zone || "Unassigned Zone",
+        newCust.classification || "Residential",
+        Number(newCust.initial_reading || 0)
+      ]
+    );
+
+    res.status(201).json(newCust);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -250,6 +269,75 @@ app.patch("/api/customers/:id", async (req, res) => {
       return res.status(404).json({ error: "Customer not found" });
     }
     res.json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET bills, meter readings, payments, and complaints for a single customer
+app.get("/api/customers/:accountId/records", async (req, res) => {
+  try {
+    const { accountId } = req.params;
+
+    const [billsRes, readingsRes, receiptsRes, complaintsRes] = await Promise.all([
+      pool.query(
+        "SELECT * FROM customer_bills WHERE account_id = $1 ORDER BY id DESC",
+        [accountId]
+      ),
+      pool.query(
+        "SELECT * FROM meter_readings WHERE account_no = $1 ORDER BY id DESC",
+        [accountId]
+      ),
+      pool.query(
+        "SELECT * FROM official_receipts WHERE account_id = $1 ORDER BY id DESC",
+        [accountId]
+      ),
+      pool.query(
+        "SELECT * FROM complaints WHERE account_id = $1 ORDER BY id DESC",
+        [accountId]
+      )
+    ]);
+
+    const bills = billsRes.rows.map((b) => ({
+      billNo: b.bill_no,
+      period: b.period,
+      usage: b.usage,
+      total: Number(b.balance || 0),
+      balance: Number(b.balance || 0),
+      status: b.status
+    }));
+
+    const readings = readingsRes.rows
+      .filter((r) => r.current_reading !== null && r.current_reading !== undefined)
+      .map((r) => ({
+        date: r.read_date || "",
+        period: r.period || "Current",
+        previous: Number(r.previous_reading ?? 0),
+        current: Number(r.current_reading ?? 0),
+        consumption: `${Number(r.consumption ?? 0)} m³`
+      }));
+
+    const payments = receiptsRes.rows.flatMap((rc) => {
+      const paidList = Array.isArray(rc.paid_bills) && rc.paid_bills.length
+        ? rc.paid_bills
+        : ["—"];
+      return paidList.map((billNo) => ({
+        receiptNo: rc.or_number,
+        date: rc.payment_date || "",
+        billNo,
+        amount: Number(rc.amount_paid || 0),
+        method: rc.payment_method || ""
+      }));
+    });
+
+    const complaints = complaintsRes.rows.map((c) => ({
+      ticketNo: c.ticket_no,
+      category: c.category,
+      date: c.created_at ? new Date(c.created_at).toISOString().split("T")[0] : "",
+      status: c.status
+    }));
+
+    res.json({ bills, readings, payments, complaints });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -405,7 +493,6 @@ app.patch("/api/connections/:id", async (req, res) => {
       const firstName = parts[0] || "Customer";
       const lastName = parts.length > 1 ? parts.slice(1).join(" ") : "—";
 
-      // If reconnection and a customer with same meter or name exists, reactivate them
       const existingCust = await pool.query(
         `SELECT * FROM customers
          WHERE (meter_serial IS NOT NULL AND meter_serial = $1 AND $1 <> '')
@@ -459,6 +546,23 @@ app.patch("/api/connections/:id", async (req, res) => {
         customerRow = insertedCust.rows[0];
       }
 
+      const custFullName = `${customerRow.first_name || ""} ${customerRow.last_name || ""}`.trim() || "Customer";
+      await pool.query(
+        `INSERT INTO meter_readings (
+          account_no, customer_name, zone, classification,
+          assigned_to_me, previous_reading, three_month_avg, status
+        )
+        VALUES ($1, $2, $3, $4, TRUE, $5, 0, 'Pending')
+        ON CONFLICT (account_no) DO NOTHING`,
+        [
+          customerRow.account_id,
+          custFullName,
+          customerRow.zone || "Unassigned Zone",
+          customerRow.classification || "Residential",
+          Number(customerRow.initial_reading || 0)
+        ]
+      );
+
       const linkedUpdate = await pool.query(
         `UPDATE connection_applications
          SET linked_customer_id = $1
@@ -497,6 +601,7 @@ app.post("/api/complaints", async (req, res) => {
   try {
     const {
       ticket_no,
+      account_id,
       category,
       severity,
       reporter_name,
@@ -510,13 +615,14 @@ app.post("/api/complaints", async (req, res) => {
 
     const result = await pool.query(
       `INSERT INTO complaints (
-        ticket_no, category, severity, reporter_name, contact_phone,
+        ticket_no, account_id, category, severity, reporter_name, contact_phone,
         address, zone, issue_details, assigned_team, status
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
       RETURNING *`,
       [
         ticket_no,
+        account_id || null,
         category,
         severity,
         reporter_name,
@@ -588,42 +694,31 @@ app.patch("/api/complaints/:id", async (req, res) => {
   }
 });
 
-// GET all meter readings (auto-seeds from customers if meter_readings is empty)
+// GET all meter readings (always syncs any new customers as Pending)
 app.get("/api/meter-readings", async (req, res) => {
   try {
-    let result = await pool.query(
-      "SELECT * FROM meter_readings ORDER BY id ASC"
-    );
+    const custRes = await pool.query("SELECT * FROM customers ORDER BY id ASC");
 
-    if (result.rows.length === 0) {
-      const custRes = await pool.query(
-        "SELECT * FROM customers ORDER BY id ASC"
-      );
-
-      for (const c of custRes.rows) {
-        const fullName = `${c.first_name || ""} ${c.last_name || ""}`.trim() || "Customer";
-        await pool.query(
-          `INSERT INTO meter_readings (
-            account_no, customer_name, zone, classification,
-            assigned_to_me, previous_reading, three_month_avg, status
-          )
-          VALUES ($1, $2, $3, $4, TRUE, $5, 0, 'Pending')
-          ON CONFLICT (account_no) DO NOTHING`,
-          [
-            c.account_id,
-            fullName,
-            c.zone || "Unassigned Zone",
-            c.classification || "Residential",
-            Number(c.initial_reading || 0)
-          ]
-        );
-      }
-
-      result = await pool.query(
-        "SELECT * FROM meter_readings ORDER BY id ASC"
+    for (const c of custRes.rows) {
+      const fullName = `${c.first_name || ""} ${c.last_name || ""}`.trim() || "Customer";
+      await pool.query(
+        `INSERT INTO meter_readings (
+          account_no, customer_name, zone, classification,
+          assigned_to_me, previous_reading, three_month_avg, status
+        )
+        VALUES ($1, $2, $3, $4, TRUE, $5, 0, 'Pending')
+        ON CONFLICT (account_no) DO NOTHING`,
+        [
+          c.account_id,
+          fullName,
+          c.zone || "Unassigned Zone",
+          c.classification || "Residential",
+          Number(c.initial_reading || 0)
+        ]
       );
     }
 
+    const result = await pool.query("SELECT * FROM meter_readings ORDER BY id ASC");
     res.json(result.rows);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -703,7 +798,8 @@ app.patch("/api/meter-readings/:id", async (req, res) => {
            est_bill = COALESCE($4, est_bill),
            field_note = COALESCE($5, field_note),
            status = COALESCE($6, status),
-           assigned_to_me = COALESCE($7, assigned_to_me)
+           assigned_to_me = COALESCE($7, assigned_to_me),
+           updated_at = CURRENT_TIMESTAMP
        WHERE id = $8
        RETURNING *`,
       [
@@ -820,7 +916,6 @@ app.patch("/api/reading-audits/:id", async (req, res) => {
 // GET accounts + unpaid bills for cashiering
 app.get("/api/payments/accounts", async (req, res) => {
   try {
-    // Auto-create a bill from submitted meter_readings if not yet in customer_bills
     const submittedReadings = await pool.query(
       `SELECT * FROM meter_readings
        WHERE status = 'Submitted' AND COALESCE(est_bill, 0) > 0`
@@ -1015,7 +1110,6 @@ app.get("/api/dashboard", async (req, res) => {
     const openTickets = tickets.filter((t) => t.status === "Open" || t.status === "In Progress").length;
     const inProgressApps = apps.filter((a) => !["Installed", "Cancelled"].includes(a.status)).length;
 
-    // Build month map for requested year (12 down to 1)
     const monthNames = [
       "January", "February", "March", "April", "May", "June",
       "July", "August", "September", "October", "November", "December"
@@ -1094,6 +1188,87 @@ app.get("/api/dashboard", async (req, res) => {
       },
       periods
     });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET system settings (returns the single configuration row)
+app.get("/api/settings", async (req, res) => {
+  try {
+    await pool.query(
+      "INSERT INTO system_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING"
+    );
+    const result = await pool.query(
+      "SELECT * FROM system_settings WHERE id = 1 LIMIT 1"
+    );
+    res.json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// PUT update system settings
+app.put("/api/settings", async (req, res) => {
+  try {
+    const {
+      district_name,
+      tin_header,
+      office_address,
+      contact_number,
+      official_email,
+      currency_symbol,
+      min_allowance,
+      res_min_charge,
+      res_excess_rate,
+      com_min_charge,
+      com_excess_rate,
+      inst_min_charge,
+      inst_excess_rate
+    } = req.body;
+
+    const result = await pool.query(
+      `INSERT INTO system_settings (
+        id, district_name, tin_header, office_address, contact_number,
+        official_email, currency_symbol, min_allowance,
+        res_min_charge, res_excess_rate, com_min_charge, com_excess_rate,
+        inst_min_charge, inst_excess_rate, updated_at
+      )
+      VALUES (1,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,CURRENT_TIMESTAMP)
+      ON CONFLICT (id) DO UPDATE SET
+        district_name = EXCLUDED.district_name,
+        tin_header = EXCLUDED.tin_header,
+        office_address = EXCLUDED.office_address,
+        contact_number = EXCLUDED.contact_number,
+        official_email = EXCLUDED.official_email,
+        currency_symbol = EXCLUDED.currency_symbol,
+        min_allowance = EXCLUDED.min_allowance,
+        res_min_charge = EXCLUDED.res_min_charge,
+        res_excess_rate = EXCLUDED.res_excess_rate,
+        com_min_charge = EXCLUDED.com_min_charge,
+        com_excess_rate = EXCLUDED.com_excess_rate,
+        inst_min_charge = EXCLUDED.inst_min_charge,
+        inst_excess_rate = EXCLUDED.inst_excess_rate,
+        updated_at = CURRENT_TIMESTAMP
+      RETURNING *`,
+      [
+        district_name || "SAWASA Water District",
+        tin_header || "",
+        office_address || "",
+        contact_number || "",
+        official_email || "",
+        currency_symbol || "₱",
+        Number(min_allowance || 10),
+        Number(res_min_charge || 220),
+        Number(res_excess_rate || 28),
+        Number(com_min_charge || 440),
+        Number(com_excess_rate || 45),
+        Number(inst_min_charge || 350),
+        Number(inst_excess_rate || 35)
+      ]
+    );
+
+    res.json(result.rows[0]);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
