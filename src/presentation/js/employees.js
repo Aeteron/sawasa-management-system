@@ -185,23 +185,21 @@ window.editEmployee = function (index) {
   openModal("edit", index);
 };
 
-window.resetPassword = async function (index) {
+window.resetPassword = function (index) {
   const emp = currentEmployees[index];
   if (!emp) return;
-  const today = new Date().toISOString().split("T")[0];
-  emp.lastReset = today;
 
-  try {
-    const updated = await updateEmployeeApi(emp.id, { last_reset: today });
-    if (updated) currentEmployees[index] = updated;
-  } catch (err) {
-    console.warn("Saved password reset locally only:", err.message);
-  }
-
-  saveLocalCache(currentEmployees);
-  renderEmployees();
-  alert(`Password reset recorded for ${emp.name} (${today}).`);
+  document.getElementById("resetPwIndex").value = index;
+  document.getElementById("adminResetPwSubtitle").textContent =
+    `Set a new password for ${emp.name} (${emp.staffId}) — no current password required.`;
+  document.getElementById("adminResetPwForm").reset();
+  document.getElementById("adminResetPwError").textContent = "";
+  document.getElementById("adminResetPwModal").classList.add("open");
 };
+
+function closeAdminResetPwModal() {
+  document.getElementById("adminResetPwModal")?.classList.remove("open");
+}
 
 window.toggleStatus = async function (index) {
   const emp = currentEmployees[index];
@@ -275,5 +273,45 @@ document.addEventListener("DOMContentLoaded", () => {
     saveLocalCache(currentEmployees);
     renderEmployees();
     closeModal();
+  });
+
+  document.getElementById("closeAdminResetPwBtn")?.addEventListener("click", closeAdminResetPwModal);
+
+  document.getElementById("adminResetPwForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const index = Number(document.getElementById("resetPwIndex").value);
+    const emp = currentEmployees[index];
+    if (!emp) return;
+
+    const newPw = document.getElementById("adminNewPassword").value;
+    const confirmPw = document.getElementById("adminConfirmPassword").value;
+    const errEl = document.getElementById("adminResetPwError");
+
+    if (newPw.length < 4) {
+      errEl.textContent = "Password must be at least 4 characters.";
+      return;
+    }
+    if (newPw !== confirmPw) {
+      errEl.textContent = "Passwords do not match.";
+      return;
+    }
+
+    const today = new Date().toISOString().split("T")[0];
+    emp.lastReset = today;
+
+    try {
+      const updated = await updateEmployeeApi(emp.id, {
+        password_hash: newPw,
+        last_reset: today
+      });
+      if (updated) currentEmployees[index] = updated;
+    } catch (err) {
+      console.warn("Saved password reset locally only:", err.message);
+    }
+
+    saveLocalCache(currentEmployees);
+    renderEmployees();
+    closeAdminResetPwModal();
+    alert(`Password updated for ${emp.name} (${today}).`);
   });
 });

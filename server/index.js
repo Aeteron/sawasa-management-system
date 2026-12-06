@@ -213,62 +213,85 @@ app.post("/api/customers", async (req, res) => {
   }
 });
 
-// PATCH update customer details or status
-app.patch("/api/customers/:id", async (req, res) => {
+// PATCH update employee status/details/password reset (Admin - no current password required)
+app.patch("/api/employees/:id", async (req, res) => {
   try {
     const { id } = req.params;
-    const {
-      first_name,
-      last_name,
-      address,
-      zone,
-      classification,
-      primary_contact,
-      email,
-      meter_serial,
-      pipe_size,
-      initial_reading,
-      status,
-      total_due
-    } = req.body;
-
+    const { full_name, role, zone, contact, status, last_reset, password_hash } = req.body;
     const result = await pool.query(
-      `UPDATE customers
-       SET first_name = COALESCE($1, first_name),
-           last_name = COALESCE($2, last_name),
-           address = COALESCE($3, address),
-           zone = COALESCE($4, zone),
-           classification = COALESCE($5, classification),
-           primary_contact = COALESCE($6, primary_contact),
-           email = COALESCE($7, email),
-           meter_serial = COALESCE($8, meter_serial),
-           pipe_size = COALESCE($9, pipe_size),
-           initial_reading = COALESCE($10, initial_reading),
-           status = COALESCE($11, status),
-           total_due = COALESCE($12, total_due)
-       WHERE id = $13
+      `UPDATE employees
+       SET full_name = COALESCE($1, full_name),
+           role = COALESCE($2, role),
+           zone = COALESCE($3, zone),
+           contact = COALESCE($4, contact),
+           status = COALESCE($5, status),
+           last_reset = COALESCE($6, last_reset),
+           password_hash = COALESCE($7, password_hash)
+       WHERE id = $8
        RETURNING *`,
-      [
-        first_name,
-        last_name,
-        address,
-        zone,
-        classification,
-        primary_contact,
-        email,
-        meter_serial,
-        pipe_size,
-        initial_reading !== undefined ? Number(initial_reading) : null,
-        status,
-        total_due !== undefined ? Number(total_due) : null,
-        id
-      ]
+      [full_name, role, zone, contact, status, last_reset, password_hash, id]
     );
-
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: "Customer not found" });
+      return res.status(404).json({ error: "Employee not found" });
     }
     res.json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/// POST /api/auth/change-password (Requires current password)
+app.post("/api/auth/change-password", async (req, res) => {
+  try {
+    const { id, staffId, currentPassword, newPassword } = req.body;
+
+    if (!currentPassword) {
+      return res.status(400).json({ error: "Current password is required." });
+    }
+    if (!newPassword || String(newPassword).trim().length < 4) {
+      return res.status(400).json({ error: "New password must be at least 4 characters." });
+    }
+
+    let lookupRes;
+    if (id) {
+      lookupRes = await pool.query(
+        "SELECT id, password_hash FROM employees WHERE id = $1 LIMIT 1",
+        [Number(id)]
+      );
+    } else if (staffId) {
+      lookupRes = await pool.query(
+        `SELECT id, password_hash FROM employees
+         WHERE LOWER(employee_code) = LOWER($1) OR LOWER(full_name) = LOWER($1)
+         LIMIT 1`,
+        [String(staffId).trim()]
+      );
+    } else {
+      return res.status(400).json({ error: "No logged-in employee identified." });
+    }
+
+    if (!lookupRes.rows.length) {
+      return res.status(404).json({ error: "Employee account not found." });
+    }
+
+    const emp = lookupRes.rows[0];
+    if (emp.password_hash !== currentPassword) {
+      return res.status(401).json({ error: "Current password is incorrect." });
+    }
+
+    const today = new Date().toISOString().split("T")[0];
+    const updatedRes = await pool.query(
+      `UPDATE employees
+       SET password_hash = $1, last_reset = $2
+       WHERE id = $3
+       RETURNING id, employee_code, full_name, role, status, last_reset`,
+      [String(newPassword), today, emp.id]
+    );
+
+    res.json({
+      success: true,
+      lastReset: today,
+      employee: updatedRes.rows[0]
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
