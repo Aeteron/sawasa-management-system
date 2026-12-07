@@ -388,6 +388,15 @@
               <input type="number" step="0.01" min="0" id="amountTendered" placeholder="0.00" required />
               <div class="sub-helper">Change: <strong id="changeDisplay">₱0.00</strong></div>
             </div>
+            
+            <div class="form-group">
+              <label for="paymentAmount">Payment Amount (₱)</label>
+              <input type="number" step="0.01" min="0.01" id="paymentAmount" placeholder="Full or partial amount" required />
+              <div class="sub-helper">
+                Selected bills total: <strong id="selectedTotalDisplay">₱0.00</strong> ·
+                Remaining after payment: <strong id="remainingAfterDisplay">₱0.00</strong>
+              </div>
+            </div>
 
             <div class="form-group">
               <label for="paymentDate">Payment Date</label>

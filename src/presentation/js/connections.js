@@ -5,6 +5,32 @@ const CONNECTIONS_API_BASE = "http://localhost:5500/api/connections";
 let selectedAppType = "All";
 let currentApps = [];
 
+async function getConnectionFeesFromSettings() {
+  let cached = JSON.parse(localStorage.getItem("sawasaSystemSettings") || "null");
+
+  try {
+    const res = await fetch("http://localhost:5500/api/settings");
+    if (res.ok) {
+      const row = await res.json();
+      cached = {
+        ...(cached || {}),
+        currencySymbol: row.currency_symbol ?? "₱",
+        reconnectionFee: Number(row.reconnection_fee ?? 500),
+        newConnectionFee: Number(row.new_connection_fee ?? 2500)
+      };
+      localStorage.setItem("sawasaSystemSettings", JSON.stringify(cached));
+    }
+  } catch {
+    // Use localStorage cache if server is offline
+  }
+
+  return {
+    currencySymbol: cached?.currencySymbol || "₱",
+    reconnectionFee: Number(cached?.reconnectionFee ?? 500),
+    newConnectionFee: Number(cached?.newConnectionFee ?? 2500)
+  };
+}
+
 function fromDbApp(row) {
   return {
     id: row.id,
@@ -395,9 +421,17 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("updateAppModal").classList.remove("open");
   });
 
-  document.getElementById("openReconnectionBtn")?.addEventListener("click", () => {
+ // Open Reconnection Modal
+  document.getElementById("openReconnectionBtn")?.addEventListener("click", async () => {
     populateDisconnectedCustomers();
     document.getElementById("reconnectionForm")?.reset();
+
+    const fees = await getConnectionFeesFromSettings();
+    const noticeBox = document.getElementById("reconFeeNoticeBox");
+    if (noticeBox) {
+      noticeBox.innerHTML = `Standard Reconnection Fee: <strong>${fees.currencySymbol}${fees.reconnectionFee.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>`;
+    }
+
     document.getElementById("reconnectionModal").classList.add("open");
   });
 
@@ -405,11 +439,14 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("reconnectionModal").classList.remove("open");
   });
 
+  // Submit Reconnection Form
   document.getElementById("reconnectionForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const select = document.getElementById("reconCustomerSelect");
     const chosenOption = select.options[select.selectedIndex];
     if (!select.value) return;
+
+    const fees = await getConnectionFeesFromSettings();
 
     const newRecon = {
       appNo: generateNextAppNo(currentApps),
@@ -425,7 +462,7 @@ document.addEventListener("DOMContentLoaded", () => {
       initialReading: 0,
       inspector: "",
       installDate: "",
-      serviceFee: 500,
+      serviceFee: fees.reconnectionFee,
       feeStatus: "Unpaid",
       status: "Pending",
       remarks: document.getElementById("reconRemarks").value.trim(),
@@ -445,8 +482,17 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("reconnectionModal").classList.remove("open");
   });
 
-  document.getElementById("openNewAppBtn")?.addEventListener("click", () => {
+  // Open New Application Modal
+  document.getElementById("openNewAppBtn")?.addEventListener("click", async () => {
     document.getElementById("newApplicationForm")?.reset();
+    await populateZoneSelect("newServiceZone", "", "-- Select Service Zone --");
+
+    const fees = await getConnectionFeesFromSettings();
+    const newFeeBox = document.getElementById("newConnFeeNoticeBox");
+    if (newFeeBox) {
+      newFeeBox.innerHTML = `Standard New Connection Fee: <strong>${fees.currencySymbol}${fees.newConnectionFee.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>`;
+    }
+
     document.getElementById("newApplicationModal").classList.add("open");
   });
 
@@ -454,8 +500,11 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("newApplicationModal").classList.remove("open");
   });
 
+  // Submit New Application Form
   document.getElementById("newApplicationForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
+
+    const fees = await getConnectionFeesFromSettings();
 
     const newApp = {
       appNo: generateNextAppNo(currentApps),
@@ -471,7 +520,7 @@ document.addEventListener("DOMContentLoaded", () => {
       initialReading: 0,
       inspector: "",
       installDate: "",
-      serviceFee: 2500,
+      serviceFee: fees.newConnectionFee,
       feeStatus: "Unpaid",
       status: "Pending",
       remarks: document.getElementById("newAppRemarks").value.trim(),

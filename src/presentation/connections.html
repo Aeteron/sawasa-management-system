@@ -526,7 +526,7 @@
           <select id="reconCustomerSelect" required></select>
         </div>
 
-        <div class="fee-notice-box">
+        <div class="fee-notice-box" id="reconFeeNoticeBox">
           Standard Reconnection Fee: <strong>₱500.00</strong>
         </div>
 
@@ -562,11 +562,7 @@
 
         <div class="form-group">
           <label for="newServiceZone">Service Zone</label>
-          <select id="newServiceZone" required>
-            <option value="Zone A - Poblacion">Zone A - Poblacion</option>
-            <option value="Zone B - San Isidro">Zone B - San Isidro</option>
-            <option value="Zone C - Libertad">Zone C - Libertad</option>
-          </select>
+          <select id="newServiceZone" required></select>
         </div>
 
         <div class="modal-grid-3">
@@ -594,6 +590,10 @@
           <label for="newAppRemarks">Inspection &amp; Installation Remarks</label>
           <textarea id="newAppRemarks" placeholder="Landmark, preferred inspection schedule, or notes..."></textarea>
         </div>
+        
+        <div class="fee-notice-box" id="newConnFeeNoticeBox">
+           Standard New Connection Fee: <strong>₱2,500.00</strong>
+       </div>
 
         <div class="modal-footer-btns">
           <button type="button" class="btn-modal-cancel" id="cancelNewAppModalBtn">Cancel</button>

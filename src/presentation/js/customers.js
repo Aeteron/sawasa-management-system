@@ -6,6 +6,14 @@ let activeDetailTab = "bills";
 let currentMembers = [];
 
 function fromDbCustomer(row) {
+  const normalizedBills = Array.isArray(row.bills)
+    ? row.bills.map((b) => ({
+        ...b,
+        total: Number(b.total ?? b.total_amount ?? b.balance ?? 0),
+        balance: Number(b.balance ?? 0)
+      }))
+    : [];
+
   return {
     id: row.id,
     accountId: row.account_id,
@@ -22,7 +30,7 @@ function fromDbCustomer(row) {
     status: row.status || "Active",
     statusReason: row.status_reason || "",
     totalDue: Number(row.total_due || 0),
-    bills: Array.isArray(row.bills) ? row.bills : [],
+    bills: normalizedBills,
     readings: Array.isArray(row.readings) ? row.readings : [],
     payments: Array.isArray(row.payments) ? row.payments : [],
     complaints: Array.isArray(row.complaints) ? row.complaints : []
@@ -47,6 +55,7 @@ function toDbCustomerPayload(member) {
     total_due: Number(member.totalDue || 0)
   };
 }
+
 
 function splitFullName(fullName) {
   const clean = String(fullName || "").trim();
@@ -213,16 +222,20 @@ function renderDetailTabRecords(member) {
     `;
     const rows = member.bills || [];
     tbody.innerHTML = rows.length
-      ? rows.map((b) => `
-          <tr>
-            <td class="mono-code">${b.billNo || ""}</td>
-            <td>${b.period || ""}</td>
-            <td>${b.usage || ""}</td>
-            <td>₱${Number(b.total || 0).toFixed(2)}</td>
-            <td><strong>₱${Number(b.balance || 0).toFixed(2)}</strong></td>
-            <td>${b.status || ""}</td>
-          </tr>
-        `).join("")
+      ? rows.map((b) => {
+          const originalTotal = Number(b.total ?? b.total_amount ?? b.balance ?? 0);
+          const currentBalance = Number(b.balance ?? 0);
+          return `
+            <tr>
+              <td class="mono-code">${b.billNo || b.bill_no || ""}</td>
+              <td>${b.period || ""}</td>
+              <td>${b.usage || ""}</td>
+              <td>₱${originalTotal.toFixed(2)}</td>
+              <td><strong>₱${currentBalance.toFixed(2)}</strong></td>
+              <td>${b.status || ""}</td>
+            </tr>
+          `;
+        }).join("")
       : `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:1.25rem;">No bills recorded for this account.</td></tr>`;
     return;
   }
@@ -375,7 +388,7 @@ function closeMemberDetailView() {
   renderMembersTable();
 }
 
-window.openEditCustomerModal = function (accountId) {
+window.openEditCustomerModal = async function (accountId) {
   const member = currentMembers.find((m) => m.accountId === accountId);
   if (!member) return;
 
@@ -384,7 +397,7 @@ window.openEditCustomerModal = function (accountId) {
   document.getElementById("editCustomerDbId").value = member.id ?? "";
   document.getElementById("editAccountName").value = formatFullName(member);
   document.getElementById("editAddress").value = member.address || "";
-  document.getElementById("editZone").value = member.zone || "";
+  await populateZoneSelect("editZone", member.zone || "", "-- Select Zone --");
   document.getElementById("editClassification").value = member.classification || "Residential";
   document.getElementById("editPhone").value = member.contact || "";
   document.getElementById("editMeterNumber").value = member.meterSerial || "";
@@ -398,9 +411,10 @@ function closeEditCustomerModal() {
   document.getElementById("editCustomerModal").classList.remove("open");
 }
 
-function openRegisterModal() {
+async function openRegisterModal() {
   document.getElementById("registerCustomerForm")?.reset();
   document.getElementById("regInitialReading").value = 0;
+  await populateZoneSelect("regZone", "", "-- Select Service Zone --");
   document.getElementById("registerCustomerModal").classList.add("open");
 }
 

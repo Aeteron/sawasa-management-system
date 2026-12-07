@@ -321,14 +321,18 @@ app.get("/api/customers/:accountId/records", async (req, res) => {
       )
     ]);
 
-    const bills = billsRes.rows.map((b) => ({
-      billNo: b.bill_no,
-      period: b.period,
-      usage: b.usage,
-      total: Number(b.balance || 0),
-      balance: Number(b.balance || 0),
-      status: b.status
-    }));
+    const bills = billsRes.rows.map((b) => {
+      const originalTotal = Number(b.total_amount ?? b.balance ?? 0);
+      const currentBalance = Number(b.balance ?? 0);
+      return {
+        billNo: b.bill_no,
+        period: b.period,
+        usage: b.usage,
+        total: originalTotal,
+        balance: currentBalance,
+        status: b.status
+      };
+    });
 
     const readings = readingsRes.rows
       .filter((r) => r.current_reading !== null && r.current_reading !== undefined)
@@ -946,15 +950,16 @@ app.get("/api/payments/accounts", async (req, res) => {
 
     for (const r of submittedReadings.rows) {
       const billNo = `BILL-2026-${r.account_no}`;
+      const billAmount = Number(r.est_bill || 0);
       await pool.query(
-        `INSERT INTO customer_bills (account_id, bill_no, period, usage, due_date, status, balance)
-         VALUES ($1, $2, 'Current Billing Cycle', $3, '2026-12-15', 'Unpaid', $4)
+        `INSERT INTO customer_bills (account_id, bill_no, period, usage, due_date, status, total_amount, balance)
+         VALUES ($1, $2, 'Current Billing Cycle', $3, '2026-12-15', 'Unpaid', $4, $4)
          ON CONFLICT (bill_no) DO NOTHING`,
         [
           r.account_no,
           billNo,
           `${Number(r.consumption || 0)} m³`,
-          Number(r.est_bill || 0)
+          billAmount
         ]
       );
     }
@@ -999,6 +1004,7 @@ app.post("/api/payments/process", async (req, res) => {
       customer_name,
       payor_name,
       paid_bills,
+      bill_allocations,
       amount_paid,
       amount_tendered,
       change_amount,
@@ -1008,15 +1014,44 @@ app.post("/api/payments/process", async (req, res) => {
       remarks
     } = req.body;
 
+    const totalPaymentToApply = Number(amount_paid || 0);
+    let remainingToAllocate = totalPaymentToApply;
+
     const billList = Array.isArray(paid_bills) ? paid_bills : [];
+    const allocationsMap = new Map(
+      Array.isArray(bill_allocations)
+        ? bill_allocations.map((item) => [item.billNo, Number(item.applyAmount || 0)])
+        : []
+    );
 
     for (const billNo of billList) {
-      await pool.query(
-        `UPDATE customer_bills
-         SET status = 'Paid', balance = 0
-         WHERE bill_no = $1 AND account_id = $2`,
+      if (remainingToAllocate <= 0) break;
+
+      const billRes = await pool.query(
+        `SELECT bill_no, balance
+         FROM customer_bills
+         WHERE bill_no = $1 AND account_id = $2
+         LIMIT 1`,
         [billNo, account_id]
       );
+      if (!billRes.rows.length) continue;
+
+      const currentBalance = Number(billRes.rows[0].balance || 0);
+      const requestedApply = allocationsMap.has(billNo)
+        ? allocationsMap.get(billNo)
+        : remainingToAllocate;
+      const applied = Math.max(0, Math.min(currentBalance, requestedApply, remainingToAllocate));
+      const newBalance = Math.max(0, Number((currentBalance - applied).toFixed(2)));
+      const newStatus = newBalance <= 0.009 ? "Paid" : "Unpaid";
+
+      await pool.query(
+        `UPDATE customer_bills
+         SET balance = $1, status = $2
+         WHERE bill_no = $3 AND account_id = $4`,
+        [newBalance, newStatus, billNo, account_id]
+      );
+
+      remainingToAllocate = Number((remainingToAllocate - applied).toFixed(2));
     }
 
     const remainingRes = await pool.query(
@@ -1048,7 +1083,7 @@ app.post("/api/payments/process", async (req, res) => {
         customer_name,
         payor_name,
         JSON.stringify(billList),
-        Number(amount_paid || 0),
+        totalPaymentToApply,
         Number(amount_tendered || 0),
         Number(change_amount || 0),
         payment_date,
@@ -1247,7 +1282,14 @@ app.put("/api/settings", async (req, res) => {
       com_min_charge,
       com_excess_rate,
       inst_min_charge,
-      inst_excess_rate
+      inst_excess_rate,
+      active_billing_period,
+      due_date_window,
+      grace_period,
+      late_penalty_pct,
+      reconnection_fee,
+      new_connection_fee,
+      high_consumption_threshold
     } = req.body;
 
     const result = await pool.query(
@@ -1255,9 +1297,12 @@ app.put("/api/settings", async (req, res) => {
         id, district_name, tin_header, office_address, contact_number,
         official_email, currency_symbol, min_allowance,
         res_min_charge, res_excess_rate, com_min_charge, com_excess_rate,
-        inst_min_charge, inst_excess_rate, updated_at
+        inst_min_charge, inst_excess_rate,
+        active_billing_period, due_date_window, grace_period,
+        late_penalty_pct, reconnection_fee, new_connection_fee,
+        high_consumption_threshold, updated_at
       )
-      VALUES (1,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,CURRENT_TIMESTAMP)
+      VALUES (1,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,CURRENT_TIMESTAMP)
       ON CONFLICT (id) DO UPDATE SET
         district_name = EXCLUDED.district_name,
         tin_header = EXCLUDED.tin_header,
@@ -1272,6 +1317,13 @@ app.put("/api/settings", async (req, res) => {
         com_excess_rate = EXCLUDED.com_excess_rate,
         inst_min_charge = EXCLUDED.inst_min_charge,
         inst_excess_rate = EXCLUDED.inst_excess_rate,
+        active_billing_period = EXCLUDED.active_billing_period,
+        due_date_window = EXCLUDED.due_date_window,
+        grace_period = EXCLUDED.grace_period,
+        late_penalty_pct = EXCLUDED.late_penalty_pct,
+        reconnection_fee = EXCLUDED.reconnection_fee,
+        new_connection_fee = EXCLUDED.new_connection_fee,
+        high_consumption_threshold = EXCLUDED.high_consumption_threshold,
         updated_at = CURRENT_TIMESTAMP
       RETURNING *`,
       [
@@ -1281,17 +1333,114 @@ app.put("/api/settings", async (req, res) => {
         contact_number || "",
         official_email || "",
         currency_symbol || "₱",
-        Number(min_allowance || 10),
-        Number(res_min_charge || 220),
-        Number(res_excess_rate || 28),
-        Number(com_min_charge || 440),
-        Number(com_excess_rate || 45),
-        Number(inst_min_charge || 350),
-        Number(inst_excess_rate || 35)
+        Number(min_allowance ?? 10),
+        Number(res_min_charge ?? 220),
+        Number(res_excess_rate ?? 28),
+        Number(com_min_charge ?? 440),
+        Number(com_excess_rate ?? 45),
+        Number(inst_min_charge ?? 350),
+        Number(inst_excess_rate ?? 35),
+        active_billing_period || "2026-12",
+        Number(due_date_window ?? 15),
+        Number(grace_period ?? 5),
+        Number(late_penalty_pct ?? 10),
+        Number(reconnection_fee ?? 500),
+        Number(new_connection_fee ?? 2500),
+        Number(high_consumption_threshold ?? 50)
       ]
     );
 
     res.json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET all zones
+app.get("/api/zones", async (req, res) => {
+  try {
+    const result = await pool.query("SELECT * FROM system_zones ORDER BY id ASC");
+    res.json(result.rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST a new zone
+app.post("/api/zones", async (req, res) => {
+  try {
+    const zoneName = String(req.body.zone_name || "").trim();
+    const description = String(req.body.description || "").trim();
+    if (!zoneName) {
+      return res.status(400).json({ error: "Zone name is required." });
+    }
+
+    const result = await pool.query(
+      `INSERT INTO system_zones (zone_name, description)
+       VALUES ($1, $2)
+       RETURNING *`,
+      [zoneName, description]
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// PATCH rename/update a zone and optionally sync across tables
+app.patch("/api/zones/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const newZoneName = String(req.body.zone_name || "").trim();
+    const description = req.body.description !== undefined ? String(req.body.description).trim() : null;
+
+    if (!newZoneName) {
+      return res.status(400).json({ error: "Zone name is required." });
+    }
+
+    const existingRes = await pool.query("SELECT * FROM system_zones WHERE id = $1", [id]);
+    if (!existingRes.rows.length) {
+      return res.status(404).json({ error: "Zone not found." });
+    }
+
+    const oldZoneName = existingRes.rows[0].zone_name;
+
+    const updatedRes = await pool.query(
+      `UPDATE system_zones
+       SET zone_name = $1,
+           description = COALESCE($2, description)
+       WHERE id = $3
+       RETURNING *`,
+      [newZoneName, description, id]
+    );
+
+    if (oldZoneName && oldZoneName !== newZoneName) {
+      await Promise.all([
+        pool.query("UPDATE customers SET zone = $1 WHERE zone = $2", [newZoneName, oldZoneName]),
+        pool.query("UPDATE meter_readings SET zone = $1 WHERE zone = $2", [newZoneName, oldZoneName]),
+        pool.query("UPDATE complaints SET zone = $1 WHERE zone = $2", [newZoneName, oldZoneName]),
+        pool.query("UPDATE connection_applications SET zone = $1 WHERE zone = $2", [newZoneName, oldZoneName])
+      ]);
+    }
+
+    res.json(updatedRes.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE a zone
+app.delete("/api/zones/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const deletedRes = await pool.query(
+      "DELETE FROM system_zones WHERE id = $1 RETURNING *",
+      [id]
+    );
+    if (!deletedRes.rows.length) {
+      return res.status(404).json({ error: "Zone not found." });
+    }
+    res.json({ deleted: true, zone: deletedRes.rows[0] });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

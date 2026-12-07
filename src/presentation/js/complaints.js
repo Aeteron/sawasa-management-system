@@ -218,10 +218,11 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // Log Complaint Modal
-  document.getElementById("openLogComplaintBtn")?.addEventListener("click", () => {
+  document.getElementById("openLogComplaintBtn")?.addEventListener("click", async () => {
     populateExistingCustomers();
     selectedComplaintAccountId = null;
     document.getElementById("logComplaintForm")?.reset();
+    await populateZoneSelect("logZoneSelect", "", "-- Select Zone --");
     document.getElementById("logComplaintModal").classList.add("open");
   });
 

@@ -1,5 +1,88 @@
-const LOGIN_API = "http://localhost:5500/api/auth/login";
+const API_BASE_URL = "http://localhost:5500";
+const LOGIN_API = `${API_BASE_URL}/api/auth/login`;
+const CHANGE_PASSWORD_API = `${API_BASE_URL}/api/auth/change-password`;
+const SETTINGS_API = `${API_BASE_URL}/api/settings`;
+const ZONES_API = `${API_BASE_URL}/api/zones`;
 const EMPLOYEES_LOCAL_KEY = "sawasaEmployees";
+const USER_LOCAL_KEY = "sawasaUser";
+
+const ROLE_PERMISSIONS = {
+  Admin: {
+    defaultPage: "dashboard.html",
+    allowedPages: [
+      "dashboard.html",
+      "employees.html",
+      "settings.html",
+      "cashiering.html",
+      "payment-history.html",
+      "billing.html",
+      "reading-history.html",
+      "customers.html",
+      "connections.html",
+      "complaints.html"
+    ]
+  },
+  Cashier: {
+    defaultPage: "cashiering.html",
+    allowedPages: ["cashiering.html", "payment-history.html"]
+  },
+  "Meter Reader": {
+    defaultPage: "billing.html",
+    allowedPages: ["billing.html", "reading-history.html"]
+  },
+  "Customer Service": {
+    defaultPage: "customers.html",
+    allowedPages: ["customers.html", "connections.html", "complaints.html"]
+  }
+};
+
+function safeJsonParse(rawValue, fallback) {
+  if (!rawValue) return fallback;
+  try {
+    return JSON.parse(rawValue);
+  } catch {
+    return fallback;
+  }
+}
+
+function getCurrentPageName(fallbackPage = "dashboard.html") {
+  const page = window.location.pathname.split("/").pop();
+  return page || fallbackPage;
+}
+
+function getRoleConfig(role) {
+  const normalized = String(role || "").trim().toLowerCase();
+  if (normalized === "admin" || normalized === "administrator") {
+    return ROLE_PERMISSIONS.Admin;
+  }
+  if (normalized === "cashier") {
+    return ROLE_PERMISSIONS.Cashier;
+  }
+  if (normalized === "meter reader") {
+    return ROLE_PERMISSIONS["Meter Reader"];
+  }
+  if (normalized === "customer service") {
+    return ROLE_PERMISSIONS["Customer Service"];
+  }
+  return ROLE_PERMISSIONS["Meter Reader"];
+}
+
+// Immediately enforce page access before the user interacts with restricted pages
+(function enforcePageAccess() {
+  const currentPage = getCurrentPageName("index.html");
+  if (currentPage === "index.html") return;
+
+  const savedUser = safeJsonParse(localStorage.getItem(USER_LOCAL_KEY), null);
+  if (!savedUser || typeof savedUser !== "object") {
+    window.location.replace("index.html");
+    return;
+  }
+
+  const config = getRoleConfig(savedUser.role);
+  if (!config.allowedPages.includes(currentPage)) {
+    window.location.replace(config.defaultPage);
+  }
+})();
 
 function showLoginError(message) {
   const form = document.getElementById("loginForm");
@@ -17,13 +100,19 @@ function showLoginError(message) {
   errEl.textContent = message;
 }
 
-// 1. Handle Login Form submission
-const loginForm = document.getElementById("loginForm");
-if (loginForm) {
+function initLoginForm() {
+  const loginForm = document.getElementById("loginForm");
+  if (!loginForm) return;
+
   loginForm.addEventListener("submit", async function (event) {
     event.preventDefault();
-    const usernameInput = document.getElementById("username").value.trim();
-    const passwordInput = document.getElementById("password").value;
+    const usernameInput = document.getElementById("username")?.value.trim() || "";
+    const passwordInput = document.getElementById("password")?.value || "";
+
+    if (!usernameInput || !passwordInput) {
+      showLoginError("Please enter both username/staff ID and password.");
+      return;
+    }
 
     try {
       const res = await fetch(LOGIN_API, {
@@ -35,31 +124,38 @@ if (loginForm) {
         })
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         showLoginError(data.error || "Invalid credentials.");
         return;
       }
 
-      localStorage.setItem("sawasaUser", JSON.stringify(data));
+      localStorage.setItem(USER_LOCAL_KEY, JSON.stringify(data));
       const roleConfig = getRoleConfig(data.role);
       window.location.href = roleConfig.defaultPage;
     } catch (err) {
-      // Fallback to localStorage employees if backend server is offline
       console.warn("Login API offline, checking localStorage fallback:", err.message);
-      const cached = JSON.parse(localStorage.getItem(EMPLOYEES_LOCAL_KEY) || "[]");
-      const match = cached.find(
+      const cached = safeJsonParse(localStorage.getItem(EMPLOYEES_LOCAL_KEY), []);
+      const list = Array.isArray(cached) ? cached : [];
+
+      const match = list.find(
         (emp) =>
-          emp.staffId?.toLowerCase() === usernameInput.toLowerCase() ||
-          emp.name?.toLowerCase() === usernameInput.toLowerCase()
+          emp &&
+          (emp.staffId?.toLowerCase() === usernameInput.toLowerCase() ||
+            emp.name?.toLowerCase() === usernameInput.toLowerCase())
       );
 
       if (!match) {
-        showLoginError("No matching employee found in local records.");
+        showLoginError("Server is offline and no matching employee was found locally.");
         return;
       }
       if (match.status && match.status !== "Active") {
         showLoginError("This employee account is inactive.");
+        return;
+      }
+      // Verify password if a local password field exists; otherwise require online login
+      if (!match.password || match.password !== passwordInput) {
+        showLoginError("Unable to verify password while offline. Please try again when online.");
         return;
       }
 
@@ -67,36 +163,38 @@ if (loginForm) {
         id: match.id ?? null,
         staffId: match.staffId,
         name: match.name,
-        username: match.name,
-        role: match.role || "Staff",
+        username: match.username || match.name,
+        role: match.role || "Meter Reader",
         status: match.status || "Active"
       };
-      localStorage.setItem("sawasaUser", JSON.stringify(fallbackUser));
-      const roleConfig = getRoleConfig(data.role);
+      localStorage.setItem(USER_LOCAL_KEY, JSON.stringify(fallbackUser));
+      const roleConfig = getRoleConfig(fallbackUser.role);
       window.location.href = roleConfig.defaultPage;
     }
   });
 }
 
-// 2. Show logged-in staff name in topbar
-const userDisplay = document.getElementById("currentUser");
-if (userDisplay) {
-  const savedUser = JSON.parse(localStorage.getItem("sawasaUser"));
-  userDisplay.textContent = savedUser ? (savedUser.name || savedUser.username) : "Guest Staff";
+function initTopbarUser() {
+  const userDisplay = document.getElementById("currentUser");
+  if (!userDisplay) return;
+
+  const savedUser = safeJsonParse(localStorage.getItem(USER_LOCAL_KEY), null);
+  userDisplay.textContent = savedUser
+    ? savedUser.name || savedUser.username || "Staff User"
+    : "Guest Staff";
 }
 
-// 3. Load external sidebar component
 async function loadSidebar() {
   const placeholder = document.getElementById("sidebar-container");
   if (!placeholder) return;
 
   try {
     const response = await fetch("components/sidebar.html");
-    if (!response.ok) throw new Error("Failed to load sidebar.html");
+    if (!response.ok) throw new Error(`Failed to load sidebar.html (HTTP ${response.status})`);
 
     placeholder.innerHTML = await response.text();
 
-    const savedUser = JSON.parse(localStorage.getItem("sawasaUser") || "null");
+    const savedUser = safeJsonParse(localStorage.getItem(USER_LOCAL_KEY), null);
     const roleConfig = getRoleConfig(savedUser?.role);
 
     document.querySelectorAll(".sawasa-sidebar .nav-link").forEach((link) => {
@@ -112,15 +210,13 @@ async function loadSidebar() {
       }
     });
 
-    // Highlight active link based on current HTML filename
-    const currentPage = window.location.pathname.split("/").pop() || "dashboard.html";
+    const currentPage = getCurrentPageName("dashboard.html");
     document.querySelectorAll(".sawasa-sidebar .nav-link").forEach((link) => {
       if (link.dataset.page === currentPage) {
         link.classList.add("active");
       }
     });
 
-    // Populate logged-in staff details in sidebar footer
     const nameEl = document.getElementById("sidebarStaffName");
     const metaEl = document.getElementById("sidebarStaffMeta");
     if (savedUser && nameEl && metaEl) {
@@ -128,11 +224,10 @@ async function loadSidebar() {
       metaEl.textContent = `${savedUser.role || "Staff"} · ${savedUser.staffId || "EMP-001"}`;
     }
 
-    // Sign out & password button handlers
     const logoutLink = document.getElementById("sidebarLogoutBtn");
     if (logoutLink) {
       logoutLink.addEventListener("click", () => {
-        localStorage.removeItem("sawasaUser");
+        localStorage.removeItem(USER_LOCAL_KEY);
       });
     }
 
@@ -141,8 +236,7 @@ async function loadSidebar() {
       pwBtn.addEventListener("click", openSidebarPasswordModal);
     }
 
-    // Render Lucide icons
-    if (window.lucide) {
+    if (window.lucide && typeof window.lucide.createIcons === "function") {
       window.lucide.createIcons();
     }
   } catch (err) {
@@ -151,7 +245,7 @@ async function loadSidebar() {
 }
 
 function openSidebarPasswordModal() {
-  const savedUser = JSON.parse(localStorage.getItem("sawasaUser") || "null");
+  const savedUser = safeJsonParse(localStorage.getItem(USER_LOCAL_KEY), null);
   if (!savedUser) {
     alert("No active staff session found. Please sign in again.");
     return;
@@ -196,7 +290,7 @@ function openSidebarPasswordModal() {
 
     document.getElementById("sidebarChangePwForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const user = JSON.parse(localStorage.getItem("sawasaUser") || "null");
+      const user = safeJsonParse(localStorage.getItem(USER_LOCAL_KEY), null);
       const currentPassword = document.getElementById("sidebarCurrentPwInput").value;
       const newPassword = document.getElementById("sidebarNewPwInput").value;
       const confirmPassword = document.getElementById("sidebarConfirmPwInput").value;
@@ -218,31 +312,43 @@ function openSidebarPasswordModal() {
         return;
       }
 
+      const headers = { "Content-Type": "application/json" };
+      if (user?.token) {
+        headers.Authorization = `Bearer ${user.token}`;
+      }
+
       try {
-        const res = await fetch("http://localhost:5500/api/auth/change-password", {
+        const res = await fetch(CHANGE_PASSWORD_API, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify({
-            id: user?.id || null,
+            id: user?.id ?? null,
             staffId: user?.staffId || user?.username || "",
             currentPassword,
             newPassword
           })
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           feedbackEl.style.color = "#dc2626";
           feedbackEl.textContent = data.error || "Failed to update password.";
           return;
         }
 
-        const cachedEmps = JSON.parse(localStorage.getItem(EMPLOYEES_LOCAL_KEY) || "[]");
-        const empIdx = cachedEmps.findIndex(
-          (emp) => emp.staffId?.toLowerCase() === (user?.staffId || "").toLowerCase()
-        );
-        if (empIdx !== -1 && data.lastReset) {
-          cachedEmps[empIdx].lastReset = data.lastReset;
-          localStorage.setItem(EMPLOYEES_LOCAL_KEY, JSON.stringify(cachedEmps));
+        const cachedEmps = safeJsonParse(localStorage.getItem(EMPLOYEES_LOCAL_KEY), []);
+        if (Array.isArray(cachedEmps)) {
+          const empIdx = cachedEmps.findIndex(
+            (emp) => emp?.staffId?.toLowerCase() === (user?.staffId || "").toLowerCase()
+          );
+          if (empIdx !== -1) {
+            if (data.lastReset) {
+              cachedEmps[empIdx].lastReset = data.lastReset;
+            }
+            if (cachedEmps[empIdx].password) {
+              cachedEmps[empIdx].password = newPassword;
+            }
+            localStorage.setItem(EMPLOYEES_LOCAL_KEY, JSON.stringify(cachedEmps));
+          }
         }
 
         feedbackEl.style.color = "#16a34a";
@@ -251,7 +357,7 @@ function openSidebarPasswordModal() {
           modal.style.display = "none";
           if (typeof loadEmployees === "function") loadEmployees();
         }, 1100);
-      } catch (err) {
+      } catch {
         feedbackEl.style.color = "#dc2626";
         feedbackEl.textContent = "Server offline — could not update database password.";
       }
@@ -265,75 +371,9 @@ function openSidebarPasswordModal() {
   modal.style.display = "flex";
 }
 
-const ROLE_PERMISSIONS = {
-  Admin: {
-    defaultPage: "dashboard.html",
-    allowedPages: [
-      "dashboard.html",
-      "employees.html",
-      "settings.html",
-      "cashiering.html",
-      "payment-history.html",
-      "billing.html",
-      "reading-history.html",
-      "customers.html",
-      "connections.html",
-      "complaints.html"
-    ]
-  },
-  Cashier: {
-    defaultPage: "cashiering.html",
-    allowedPages: ["cashiering.html", "payment-history.html"]
-  },
-  "Meter Reader": {
-    defaultPage: "billing.html",
-    allowedPages: ["billing.html", "reading-history.html"]
-  },
-  "Customer Service": {
-    defaultPage: "customers.html",
-    allowedPages: ["customers.html", "connections.html", "complaints.html"]
-  }
-};
-
-function getRoleConfig(role) {
-  const normalized = String(role || "").trim().toLowerCase();
-  if (normalized === "admin" || normalized === "administrator") {
-    return ROLE_PERMISSIONS.Admin;
-  }
-  if (normalized === "cashier") {
-    return ROLE_PERMISSIONS.Cashier;
-  }
-  if (normalized === "meter reader") {
-    return ROLE_PERMISSIONS["Meter Reader"];
-  }
-  if (normalized === "customer service") {
-    return ROLE_PERMISSIONS["Customer Service"];
-  }
-  return ROLE_PERMISSIONS["Meter Reader"];
-}
-
-// Immediately enforce page access before the user interacts with restricted pages
-(function enforcePageAccess() {
-  const currentPage = window.location.pathname.split("/").pop() || "index.html";
-  if (currentPage === "index.html" || currentPage === "") return;
-
-  const savedUser = JSON.parse(localStorage.getItem("sawasaUser") || "null");
-  if (!savedUser) {
-    window.location.href = "index.html";
-    return;
-  }
-
-  const config = getRoleConfig(savedUser.role);
-  if (!config.allowedPages.includes(currentPage)) {
-    window.location.href = config.defaultPage;
-  }
-})();
-
-document.addEventListener("DOMContentLoaded", loadSidebar);
-
 async function syncSystemSettingsCache() {
   try {
-    const res = await fetch("http://localhost:5500/api/settings");
+    const res = await fetch(SETTINGS_API);
     if (!res.ok) return;
     const row = await res.json();
     localStorage.setItem(
@@ -351,7 +391,14 @@ async function syncSystemSettingsCache() {
         comMinCharge: row.com_min_charge ?? 440,
         comExcessRate: row.com_excess_rate ?? 45,
         instMinCharge: row.inst_min_charge ?? 350,
-        instExcessRate: row.inst_excess_rate ?? 35
+        instExcessRate: row.inst_excess_rate ?? 35,
+        activeBillingPeriod: row.active_billing_period ?? "2026-12",
+        dueDateWindow: row.due_date_window ?? 15,
+        gracePeriod: row.grace_period ?? 5,
+        latePenaltyPct: row.late_penalty_pct ?? 10,
+        reconnectionFee: row.reconnection_fee ?? 500,
+        newConnectionFee: row.new_connection_fee ?? 2500,
+        highConsumptionThreshold: row.high_consumption_threshold ?? 50
       })
     );
   } catch {
@@ -359,4 +406,57 @@ async function syncSystemSettingsCache() {
   }
 }
 
-document.addEventListener("DOMContentLoaded", syncSystemSettingsCache);
+async function fetchSystemZones() {
+  try {
+    const res = await fetch(ZONES_API);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rows = await res.json();
+    const zones = Array.isArray(rows)
+      ? rows.map((r) => (typeof r === "string" ? r : r?.zone_name)).filter(Boolean)
+      : [];
+    localStorage.setItem("sawasaSystemZones", JSON.stringify(rows));
+    return zones;
+  } catch {
+    const cached = safeJsonParse(localStorage.getItem("sawasaSystemZones"), []);
+    return Array.isArray(cached)
+      ? cached.map((r) => (typeof r === "string" ? r : r?.zone_name)).filter(Boolean)
+      : [];
+  }
+}
+
+async function populateZoneSelect(selectId, currentValue = "", placeholderText = "-- Select Zone --") {
+  const select = document.getElementById(selectId);
+  if (!select) return;
+
+  const zones = await fetchSystemZones();
+  const options = [...zones];
+
+  if (currentValue && !options.includes(currentValue)) {
+    options.unshift(currentValue);
+  }
+
+  select.innerHTML = "";
+
+  const placeholderOption = document.createElement("option");
+  placeholderOption.value = "";
+  placeholderOption.textContent = placeholderText;
+  select.appendChild(placeholderOption);
+
+  options.forEach((zoneName) => {
+    const opt = document.createElement("option");
+    opt.value = zoneName;
+    opt.textContent = zoneName;
+    select.appendChild(opt);
+  });
+
+  if (currentValue) {
+    select.value = currentValue;
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  initLoginForm();
+  initTopbarUser();
+  loadSidebar();
+  syncSystemSettingsCache();
+});

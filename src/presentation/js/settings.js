@@ -1,5 +1,7 @@
 const SETTINGS_STORAGE_KEY = "sawasaSystemSettings";
 const SETTINGS_API_URL = "http://localhost:5500/api/settings";
+const ZONES_STORAGE_KEY = "sawasaSystemZones";
+const ZONES_API_URL = "http://localhost:5500/api/zones";
 
 const fieldIds = [
   "districtName",
@@ -14,8 +16,17 @@ const fieldIds = [
   "comMinCharge",
   "comExcessRate",
   "instMinCharge",
-  "instExcessRate"
+  "instExcessRate",
+  "activeBillingPeriod",
+  "dueDateWindow",
+  "gracePeriod",
+  "latePenaltyPct",
+  "reconnectionFee",
+  "newConnectionFee",
+  "highConsumptionThreshold"
 ];
+
+let currentZones = [];
 
 function fromDbSettings(row) {
   return {
@@ -31,7 +42,14 @@ function fromDbSettings(row) {
     comMinCharge: row.com_min_charge ?? 440,
     comExcessRate: row.com_excess_rate ?? 45,
     instMinCharge: row.inst_min_charge ?? 350,
-    instExcessRate: row.inst_excess_rate ?? 35
+    instExcessRate: row.inst_excess_rate ?? 35,
+    activeBillingPeriod: row.active_billing_period ?? "2026-12",
+    dueDateWindow: row.due_date_window ?? 15,
+    gracePeriod: row.grace_period ?? 5,
+    latePenaltyPct: row.late_penalty_pct ?? 10,
+    reconnectionFee: row.reconnection_fee ?? 500,
+    newConnectionFee: row.new_connection_fee ?? 2500,
+    highConsumptionThreshold: row.high_consumption_threshold ?? 50
   };
 }
 
@@ -49,7 +67,14 @@ function toDbSettingsPayload(data) {
     com_min_charge: Number(data.comMinCharge || 440),
     com_excess_rate: Number(data.comExcessRate || 45),
     inst_min_charge: Number(data.instMinCharge || 350),
-    inst_excess_rate: Number(data.instExcessRate || 35)
+    inst_excess_rate: Number(data.instExcessRate || 35),
+    active_billing_period: data.activeBillingPeriod || "2026-12",
+    due_date_window: Number(data.dueDateWindow ?? 15),
+    grace_period: Number(data.gracePeriod ?? 5),
+    late_penalty_pct: Number(data.latePenaltyPct ?? 10),
+    reconnection_fee: Number(data.reconnectionFee ?? 500),
+    new_connection_fee: Number(data.newConnectionFee ?? 2500),
+    high_consumption_threshold: Number(data.highConsumptionThreshold ?? 50)
   };
 }
 
@@ -115,10 +140,145 @@ async function saveSettings(event) {
   }
 }
 
+function renderZonesTable() {
+  const tbody = document.getElementById("zonesTableBody");
+  if (!tbody) return;
+
+  if (!currentZones.length) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="3" style="text-align: center; color: var(--muted); padding: 1rem;">
+          No zones configured yet. Add a zone above.
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  tbody.innerHTML = currentZones
+    .map(
+      (z, idx) => `
+        <tr>
+          <td><strong>${z.zone_name}</strong></td>
+          <td>${z.description || "—"}</td>
+          <td>
+            <div style="display:flex;gap:0.4rem;">
+              <button type="button" class="btn-zone-sm" onclick="editZoneItem(${idx})">Edit / Rename</button>
+              <button type="button" class="btn-zone-sm btn-zone-del" onclick="deleteZoneItem(${idx})">Delete</button>
+            </div>
+          </td>
+        </tr>
+      `
+    )
+    .join("");
+}
+
+async function loadZones() {
+  try {
+    const res = await fetch(ZONES_API_URL);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    currentZones = await res.json();
+    localStorage.setItem(ZONES_STORAGE_KEY, JSON.stringify(currentZones));
+  } catch (err) {
+    console.warn("Zones API offline, using localStorage cache:", err.message);
+    currentZones = JSON.parse(localStorage.getItem(ZONES_STORAGE_KEY) || "[]");
+  }
+  renderZonesTable();
+}
+
+window.editZoneItem = async function (index) {
+  const zone = currentZones[index];
+  if (!zone) return;
+
+  const updatedName = prompt("Rename zone:", zone.zone_name);
+  if (updatedName === null) return;
+  const cleanName = updatedName.trim();
+  if (!cleanName) {
+    alert("Zone name cannot be empty.");
+    return;
+  }
+
+  const updatedDesc = prompt("Zone description:", zone.description || "");
+  const cleanDesc = updatedDesc === null ? (zone.description || "") : updatedDesc.trim();
+
+  try {
+    if (zone.id) {
+      const res = await fetch(`${ZONES_API_URL}/${zone.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ zone_name: cleanName, description: cleanDesc })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const saved = await res.json();
+      currentZones[index] = saved;
+    } else {
+      currentZones[index] = { ...zone, zone_name: cleanName, description: cleanDesc };
+    }
+  } catch (err) {
+    console.warn("Zone update API error, saving locally:", err.message);
+    currentZones[index] = { ...zone, zone_name: cleanName, description: cleanDesc };
+  }
+
+  localStorage.setItem(ZONES_STORAGE_KEY, JSON.stringify(currentZones));
+  renderZonesTable();
+};
+
+window.deleteZoneItem = async function (index) {
+  const zone = currentZones[index];
+  if (!zone) return;
+  if (!confirm(`Delete zone "${zone.zone_name}"?`)) return;
+
+  try {
+    if (zone.id) {
+      const res = await fetch(`${ZONES_API_URL}/${zone.id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    }
+  } catch (err) {
+    console.warn("Zone delete API error, removing locally:", err.message);
+  }
+
+  currentZones.splice(index, 1);
+  localStorage.setItem(ZONES_STORAGE_KEY, JSON.stringify(currentZones));
+  renderZonesTable();
+};
+
 document.addEventListener("DOMContentLoaded", () => {
   loadSettings();
+  loadZones();
+
   const form = document.getElementById("systemSettingsForm");
   if (form) {
     form.addEventListener("submit", saveSettings);
   }
+
+  document.getElementById("addZoneBtn")?.addEventListener("click", async () => {
+    const nameInput = document.getElementById("newZoneNameInput");
+    const descInput = document.getElementById("newZoneDescInput");
+    const zoneName = (nameInput?.value || "").trim();
+    const description = (descInput?.value || "").trim();
+
+    if (!zoneName) {
+      alert("Please enter a zone name.");
+      return;
+    }
+
+    try {
+      const res = await fetch(ZONES_API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ zone_name: zoneName, description })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const created = await res.json();
+      currentZones.push(created);
+    } catch (err) {
+      console.warn("Zone add API error, saving locally:", err.message);
+      currentZones.push({ id: Date.now(), zone_name: zoneName, description });
+    }
+
+    localStorage.setItem(ZONES_STORAGE_KEY, JSON.stringify(currentZones));
+    if (nameInput) nameInput.value = "";
+    if (descInput) descInput.value = "";
+    renderZonesTable();
+  });
 });

@@ -79,6 +79,12 @@
       gap: 1rem 1.5rem;
     }
 
+    .form-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1rem 1.5rem;
+    }
+
     .form-span-2 {
       grid-column: 1 / -1;
     }
@@ -123,13 +129,50 @@
       margin-left: 0.75rem;
     }
 
+    .zone-add-row {
+      display: grid;
+      grid-template-columns: 1fr 1.5fr auto;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+      align-items: end;
+    }
+
+    .btn-zone-add {
+      background: var(--primary);
+      color: #ffffff;
+      border: none;
+      padding: 0.65rem 1rem;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn-zone-sm {
+      padding: 0.35rem 0.65rem;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-zone-del {
+      border-color: #fca5a5;
+      color: #dc2626;
+      background: #fff5f5;
+    }
+
     @media (max-width: 900px) {
-      .classification-grid {
+      .classification-grid,
+      .form-grid-3 {
         grid-template-columns: 1fr;
       }
 
       .form-grid-2,
-      .rates-top-grid {
+      .rates-top-grid,
+      .zone-add-row {
         grid-template-columns: 1fr;
       }
     }
@@ -147,7 +190,7 @@
         <div class="page-header">
           <div>
             <h1>System Settings</h1>
-            <p>Configure water tariff rates, minimum charges, billing periods, penalties, and district identity.</p>
+            <p>Configure water tariff rates, minimum charges, billing periods, penalties, zones, and district identity.</p>
           </div>
           <div>
             <button type="submit" class="btn-save-config" id="saveConfigBtn">
@@ -251,7 +294,81 @@
             </div>
           </div>
         </section>
+
+        <!-- Section 3: Billing Periods, Penalties & Fees -->
+        <section class="settings-section">
+          <h2 class="section-title">Billing Periods, Penalties &amp; Fees</h2>
+          <p class="section-subtitle">Controls active meter reading cycle, due dates, late payment penalties, and service fees.</p>
+
+          <div class="form-grid-3">
+            <div class="form-group">
+              <label for="activeBillingPeriod">Active Billing Period (YYYY-MM)</label>
+              <input type="month" id="activeBillingPeriod" />
+            </div>
+
+            <div class="form-group">
+              <label for="dueDateWindow">Due Date Window (Days)</label>
+              <input type="number" min="1" step="1" id="dueDateWindow" />
+            </div>
+
+            <div class="form-group">
+              <label for="gracePeriod">Grace Period (Days)</label>
+              <input type="number" min="0" step="1" id="gracePeriod" />
+            </div>
+
+            <div class="form-group">
+              <label for="latePenaltyPct">Late Payment Penalty (%)</label>
+              <input type="number" min="0" step="0.01" id="latePenaltyPct" />
+            </div>
+
+            <div class="form-group">
+              <label for="reconnectionFee">Reconnection Fee (₱)</label>
+              <input type="number" min="0" step="0.01" id="reconnectionFee" />
+            </div>
+
+            <div class="form-group">
+              <label for="newConnectionFee">New Connection Fee (₱)</label>
+              <input type="number" min="0" step="0.01" id="newConnectionFee" />
+            </div>
+
+            <div class="form-group">
+              <label for="highConsumptionThreshold">High Consumption Alert Threshold (% above avg)</label>
+              <input type="number" min="0" step="0.01" id="highConsumptionThreshold" />
+            </div>
+          </div>
+        </section>
       </form>
+
+      <!-- Section 4: Service Zones Management -->
+      <section class="settings-section" id="zonesSection">
+        <h2 class="section-title">Service Zones</h2>
+        <p class="section-subtitle">Add, rename, or remove water district zones. Renaming a zone updates matching records across the database.</p>
+
+        <div class="zone-add-row">
+          <div class="form-group" style="margin-bottom: 0;">
+            <label for="newZoneNameInput">Zone Name</label>
+            <input type="text" id="newZoneNameInput" placeholder="e.g. Zone D - Libertad" />
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <label for="newZoneDescInput">Description (Optional)</label>
+            <input type="text" id="newZoneDescInput" placeholder="Area or purok notes" />
+          </div>
+          <button type="button" class="btn-zone-add" id="addZoneBtn">+ Add Zone</button>
+        </div>
+
+        <div class="bills-table-wrap" style="margin-bottom: 0;">
+          <table>
+            <thead>
+              <tr>
+                <th>Zone Name</th>
+                <th>Description</th>
+                <th style="width: 170px;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="zonesTableBody"></tbody>
+          </table>
+        </div>
+      </section>
     </main>
   </div>
 
