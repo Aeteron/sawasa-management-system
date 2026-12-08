@@ -1,5 +1,7 @@
 const STORAGE_KEY = "sawasaEmployees";
+const EMP_ZONES_CACHE_KEY = "sawasaSystemZones";
 const API_BASE = "http://localhost:5500/api/employees";
+const EMP_ZONES_API = "http://localhost:5500/api/zones";
 
 const defaultEmployees = [
   {
@@ -7,6 +9,7 @@ const defaultEmployees = [
     staffId: "EMP-001",
     name: "Elena Navarro",
     role: "Admin",
+    assignedStation: "Main Office",
     status: "Active",
     lastReset: "Initial"
   },
@@ -15,6 +18,7 @@ const defaultEmployees = [
     staffId: "EMP-002",
     name: "Marco Reyes",
     role: "Cashier",
+    assignedStation: "Main Cashier Station",
     status: "Active",
     lastReset: "Initial"
   }
@@ -23,24 +27,24 @@ const defaultEmployees = [
 let selectedRole = "All";
 let currentEmployees = [];
 
-// Convert DB row (snake_case) -> Frontend object (camelCase)
 function fromDbRow(row) {
   return {
     id: row.id,
     staffId: row.employee_code,
     name: row.full_name,
     role: row.role,
+    assignedStation: row.assigned_station || "",
     status: row.status || "Active",
     lastReset: row.last_reset || "Initial"
   };
 }
 
-// Convert Frontend object (camelCase) -> DB payload (snake_case)
 function toDbPayload(emp) {
   return {
     employee_code: emp.staffId,
     full_name: emp.name,
     role: emp.role,
+    assigned_station: emp.assignedStation || null,
     status: emp.status,
     last_reset: emp.lastReset || "Initial"
   };
@@ -48,6 +52,43 @@ function toDbPayload(emp) {
 
 function saveLocalCache(list) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+}
+
+async function loadAssignmentSuggestions(currentValue = "") {
+  const selectEl = document.getElementById("assignedStation");
+  if (!selectEl) return;
+
+  let zones = [];
+  try {
+    const res = await fetch(EMP_ZONES_API);
+    if (res.ok) {
+      zones = await res.json();
+    }
+  } catch (_) {
+    zones = JSON.parse(localStorage.getItem(EMP_ZONES_CACHE_KEY) || "[]");
+  }
+
+  const zoneNames = (Array.isArray(zones) ? zones : [])
+    .map((z) => z.zone_name)
+    .filter(Boolean);
+
+  const stationPresets = [
+    "Main Office",
+    "Main Cashier Station",
+    "Field Operations Station",
+    "All Zones"
+  ];
+
+  const options = [...new Set([...zoneNames, ...stationPresets])];
+  if (currentValue && !options.includes(currentValue)) {
+    options.unshift(currentValue);
+  }
+
+  selectEl.innerHTML =
+    `<option value="">Unassigned</option>` +
+    options.map((label) => `<option value="${label}">${label}</option>`).join("");
+
+  selectEl.value = currentValue || "";
 }
 
 async function loadEmployees() {
@@ -107,7 +148,8 @@ function renderEmployees() {
       !query ||
       emp.staffId.toLowerCase().includes(query) ||
       emp.name.toLowerCase().includes(query) ||
-      emp.role.toLowerCase().includes(query);
+      emp.role.toLowerCase().includes(query) ||
+      String(emp.assignedStation || "").toLowerCase().includes(query);
 
     return matchesRole && matchesSearch;
   });
@@ -115,7 +157,7 @@ function renderEmployees() {
   if (filtered.length === 0) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="6" style="text-align: center; color: var(--muted); padding: 1.5rem;">
+        <td colspan="7" style="text-align: center; color: var(--muted); padding: 1.5rem;">
           No matching employee records found.
         </td>
       </tr>
@@ -135,6 +177,7 @@ function renderEmployees() {
           <td>${emp.staffId}</td>
           <td>${emp.name}</td>
           <td>${emp.role}</td>
+          <td>${emp.assignedStation || "—"}</td>
           <td><span class="badge ${badgeClass}">${emp.status}</span></td>
           <td>${emp.lastReset}</td>
           <td>
@@ -150,13 +193,14 @@ function renderEmployees() {
     .join("");
 }
 
-function openModal(mode, index = null) {
+async function openModal(mode, index = null) {
   const modal = document.getElementById("employeeModal");
   const title = document.getElementById("modalTitle");
   const editingIndex = document.getElementById("editingIndex");
   const staffId = document.getElementById("staffId");
   const employeeName = document.getElementById("employeeName");
   const employeeRole = document.getElementById("employeeRole");
+  const assignedStation = document.getElementById("assignedStation");
   const employeeStatus = document.getElementById("employeeStatus");
 
   if (mode === "edit" && index !== null) {
@@ -167,11 +211,14 @@ function openModal(mode, index = null) {
     employeeName.value = emp.name;
     employeeRole.value = emp.role;
     employeeStatus.value = emp.status;
+    await loadAssignmentSuggestions(emp.assignedStation || "");
   } else {
     title.textContent = "Add Employee";
     editingIndex.value = "";
     document.getElementById("employeeForm").reset();
     employeeStatus.value = "Active";
+    await loadAssignmentSuggestions("");
+    if (assignedStation) assignedStation.value = "";
   }
 
   modal.classList.add("open");
@@ -219,6 +266,7 @@ window.toggleStatus = async function (index) {
 };
 
 document.addEventListener("DOMContentLoaded", () => {
+  loadAssignmentSuggestions();
   loadEmployees();
 
   document.getElementById("openAddModalBtn")?.addEventListener("click", () => openModal("add"));
@@ -243,6 +291,7 @@ document.addEventListener("DOMContentLoaded", () => {
       staffId: document.getElementById("staffId").value.trim(),
       name: document.getElementById("employeeName").value.trim(),
       role: document.getElementById("employeeRole").value,
+      assignedStation: (document.getElementById("assignedStation")?.value || "").trim(),
       status: document.getElementById("employeeStatus").value,
       lastReset: idxVal !== "" ? currentEmployees[Number(idxVal)].lastReset : "Initial"
     };
@@ -253,6 +302,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const updated = await updateEmployeeApi(record.id, {
           full_name: record.name,
           role: record.role,
+          assigned_station: record.assignedStation || null,
           status: record.status,
           last_reset: record.lastReset
         });

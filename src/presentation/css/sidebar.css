@@ -1,17 +1,25 @@
 #sidebar-container {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 265px;
+  height: 100vh;
   flex-shrink: 0;
+  z-index: 40;
 }
 
 .sawasa-sidebar {
   width: 265px;
-  min-height: 100vh;
+  height: 100vh;
   background-color: #ffffff;
   color: #ffffff;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   padding: 18px 14px;
-  border-right: 1px solid rgba(255, 255, 255, 0.22);
+  border-right: 1px solid #e2e8f0;
+  box-sizing: border-box;
+  overflow-y: auto;
 }
 
 .sidebar-brand {

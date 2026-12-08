@@ -7,6 +7,30 @@
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/sidebar.css" />
   <style>
+
+    .main-content {
+      margin-left: 265px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    @media (max-width: 768px) {
+      #sidebar-container {
+      position: static;
+      width: 100%;
+      height: auto;
+      }
+
+    .sawasa-sidebar {
+      width: 100%;
+      height: auto;
+      }
+
+    .main-content {
+      margin-left: 0;
+      }
+    }
+    
     .breadcrumb {
       font-size: 0.8rem;
       color: var(--muted);
@@ -241,6 +265,7 @@
               <th>Staff ID</th>
               <th>Employee Name</th>
               <th>Role</th>
+              <th>Assigned Zone / Station</th>
               <th>Status</th>
               <th>Last Password Reset</th>
               <th>Actions</th>
@@ -276,6 +301,13 @@
             <option value="Cashier">Cashier</option>
             <option value="Meter Reader">Meter Reader</option>
             <option value="Customer Service">Customer Service</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="assignedStation">Assigned Zone / Station</label>
+          <select id="assignedStation">
+            <option value="">Unassigned</option>
           </select>
         </div>
 

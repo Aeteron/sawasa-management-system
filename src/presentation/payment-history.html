@@ -3,10 +3,34 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SAWASA - Payment History &amp; Collections</title>
+  <title>SAWASA - Payment History & Collections</title>
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/sidebar.css" />
   <style>
+
+    .main-content {
+      margin-left: 265px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    @media (max-width: 768px) {
+      #sidebar-container {
+      position: static;
+      width: 100%;
+      height: auto;
+      }
+
+    .sawasa-sidebar {
+      width: 100%;
+      height: auto;
+      }
+
+    .main-content {
+      margin-left: 0;
+      }
+    }
+    
     .breadcrumb {
       font-size: 0.8rem;
       color: var(--muted);
@@ -31,10 +55,10 @@
     .filter-pill-bar {
       display: inline-flex;
       align-items: center;
-      gap: 0.35rem;
-      background: #cffafe;
-      border: 1px solid #a5f3fc;
-      padding: 0.3rem;
+      gap: 0.25rem;
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      padding: 0.25rem;
       border-radius: 8px;
       margin-bottom: 1.25rem;
       flex-wrap: wrap;
@@ -43,8 +67,8 @@
     .history-tab {
       border: 1px solid transparent;
       background: transparent;
-      color: var(--text);
-      padding: 0.4rem 0.75rem;
+      color: #64748b;
+      padding: 0.45rem 0.9rem;
       border-radius: 6px;
       font-size: 0.88rem;
       font-weight: 500;
@@ -53,26 +77,108 @@
 
     .history-tab.active {
       background: #ffffff;
-      border-color: #cbd5e1;
+      border-color: #e2e8f0;
       font-weight: 600;
       color: var(--text);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+    }
+
+    .daily-summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .daily-stat-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 1rem 1.2rem;
+    }
+
+    .daily-stat-label {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 0.45rem;
+      display: block;
+    }
+
+    .daily-date-input {
+      width: 100%;
+      padding: 0.45rem 0.65rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      color: var(--text);
+      background: #ffffff;
+    }
+
+    .daily-stat-value {
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .daily-stat-value.green {
+      color: #16a34a;
+    }
+
+    .daily-stat-value.blue {
+      color: #0284c7;
     }
 
     .history-card {
       background: var(--card);
-      border: 1px solid #cbd5e1;
+      border: 1px solid #e2e8f0;
       border-radius: 14px;
       padding: 1.5rem;
     }
 
+    .toolbar-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+      flex-wrap: wrap;
+    }
+
     .history-search {
       width: 100%;
-      max-width: 340px;
-      padding: 0.65rem 0.9rem;
+      max-width: 380px;
+      padding: 0.6rem 0.9rem;
       border: 1px solid #cbd5e1;
       border-radius: 8px;
-      font-size: 0.92rem;
-      margin-bottom: 1.25rem;
+      font-size: 0.9rem;
+      margin-bottom: 0;
+    }
+
+    .tx-count {
+      font-size: 0.85rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .receivable-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .receivable-title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .receivable-total {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #dc2626;
     }
 
     .history-table-wrap {
@@ -87,19 +193,34 @@
 
     .history-table th {
       background: transparent;
-      color: var(--text);
+      color: #64748b;
       font-weight: 600;
-      font-size: 0.9rem;
-      padding: 0.9rem 0.75rem;
+      font-size: 0.85rem;
+      padding: 0.85rem 0.75rem;
       border-bottom: 1px solid var(--border);
       white-space: nowrap;
+      text-align: left;
     }
 
     .history-table td {
       padding: 1rem 0.75rem;
       border-bottom: 1px solid var(--border);
       vertical-align: middle;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
+      color: var(--text);
+    }
+
+    .cell-stack-main {
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.3;
+    }
+
+    .cell-stack-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 2px;
+      line-height: 1.25;
     }
 
     .amount-cell {
@@ -108,30 +229,67 @@
     }
 
     .amount-main {
-      font-size: 1.05rem;
+      font-size: 1rem;
       font-weight: 700;
-      color: #dc2626;
+      color: #16a34a;
       line-height: 1.2;
     }
 
-    .amount-sub {
-      font-size: 0.76rem;
-      color: var(--muted);
-      margin-top: 2px;
+    .balance-due-main {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #dc2626;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .total-billed-cell {
+      text-align: right;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .status-overdue {
+      background: #fef2f2;
+      color: #dc2626;
+      border: 1px solid #fecaca;
+    }
+
+    .status-partial {
+      background: #fefce8;
+      color: #ca8a04;
+      border: 1px solid #fef08a;
+    }
+
+    .status-unpaid {
+      background: #f1f5f9;
+      color: #475569;
+      border: 1px solid #e2e8f0;
     }
 
     .btn-duplicate {
       background: #ffffff;
       color: var(--text);
-      border: 1px solid #94a3b8;
-      border-radius: 7px;
-      padding: 0.5rem 0.9rem;
-      font-size: 0.88rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 0.48rem 0.85rem;
+      font-size: 0.85rem;
       font-weight: 600;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 0.45rem;
+      gap: 0.4rem;
       white-space: nowrap;
     }
 
@@ -224,6 +382,18 @@
       font-weight: 600;
       cursor: pointer;
     }
+
+    @media (max-width: 960px) {
+      .daily-summary-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 600px) {
+      .daily-summary-grid {
+        grid-template-columns: 1fr;
+      }
+    }
   </style>
 </head>
 <body>
@@ -235,38 +405,57 @@
       <div class="breadcrumb">Cashiering/Payment History</div>
 
       <div class="page-header">
-        <h1>Payment History &amp; Collections</h1>
+        <h1>Payment History & Collections</h1>
         <p>Search official receipts, reprint duplicate receipts, review daily collections, and inspect unpaid balances.</p>
       </div>
 
       <div class="filter-pill-bar" id="historyTabs">
         <button type="button" class="history-tab active" data-tab="receipt-search">Receipt Search</button>
-        <button type="button" class="history-tab" data-tab="today-collections">Today Collections</button>
-        <button type="button" class="history-tab" data-tab="partial-payment">Partial Payment</button>
+        <button type="button" class="history-tab" data-tab="daily-collections">Daily Collections</button>
+        <button type="button" class="history-tab" data-tab="unpaid-balances">Unpaid Balances</button>
+      </div>
+
+      <!-- Daily Collections Summary Cards -->
+      <div class="daily-summary-grid" id="dailySummaryGrid" style="display: none;">
+        <div class="daily-stat-card">
+          <label for="collectionDateInput" class="daily-stat-label">Collection Date</label>
+          <input type="date" id="collectionDateInput" class="daily-date-input" />
+        </div>
+        <div class="daily-stat-card">
+          <span class="daily-stat-label" id="dailyTotalLabel">Total Collected (0 ORs)</span>
+          <div class="daily-stat-value" id="dailyTotalCollected">₱0.00</div>
+        </div>
+        <div class="daily-stat-card">
+          <span class="daily-stat-label">Cash Tendered</span>
+          <div class="daily-stat-value green" id="dailyCashCollected">₱0.00</div>
+        </div>
+        <div class="daily-stat-card">
+          <span class="daily-stat-label">Check / Transfer / E-Wallet</span>
+          <div class="daily-stat-value blue" id="dailyNonCashCollected">₱0.00</div>
+        </div>
       </div>
 
       <section class="history-card">
-        <input
-          type="text"
-          id="historySearchInput"
-          class="history-search"
-          placeholder="Search receipt no., customer, or bill..."
-        />
+        <!-- Receipt Search Toolbar -->
+        <div class="toolbar-row" id="receiptSearchToolbar">
+          <input
+            type="text"
+            id="historySearchInput"
+            class="history-search"
+            placeholder="Search by OR receipt no. (OR-2026-...), customer name..."
+          />
+          <span class="tx-count" id="transactionCountLabel">0 transactions</span>
+        </div>
+
+        <!-- Unpaid Balances Header -->
+        <div class="receivable-header" id="unpaidBalancesHeader" style="display: none;">
+          <div class="receivable-title" id="outstandingStatementsTitle">Outstanding Customer Statements (0)</div>
+          <div class="receivable-total" id="totalReceivableLabel">Total Receivable: ₱0.00</div>
+        </div>
 
         <div class="history-table-wrap">
           <table class="history-table">
-            <thead>
-              <tr>
-                <th>Receipt No.</th>
-                <th>Customer</th>
-                <th>Bills Covered</th>
-                <th>Method</th>
-                <th>Payment Date</th>
-                <th>Cashier</th>
-                <th style="text-align: right;">Amount Paid</th>
-                <th style="text-align: right;">Actions</th>
-              </tr>
-            </thead>
+            <thead id="historyTableHead"></thead>
             <tbody id="historyTableBody"></tbody>
           </table>
         </div>

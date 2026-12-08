@@ -41,19 +41,32 @@ app.get("/api/employees", async (req, res) => {
   }
 });
 
+// GET all employees
+app.get("/api/employees", async (req, res) => {
+  try {
+    const result = await pool.query(
+      "SELECT * FROM employees ORDER BY id DESC"
+    );
+    res.json(result.rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // POST a new employee
 app.post("/api/employees", async (req, res) => {
   try {
-    const { employee_code, full_name, role, zone, contact, status } = req.body;
+    const { employee_code, full_name, role, zone, assigned_station, contact, status } = req.body;
     const result = await pool.query(
-      `INSERT INTO employees (employee_code, full_name, role, zone, contact, status)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO employees (employee_code, full_name, role, zone, assigned_station, contact, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
       [
         employee_code,
         full_name,
         role,
         zone || null,
+        assigned_station || null,
         contact || null,
         status || "Active"
       ]
@@ -64,21 +77,24 @@ app.post("/api/employees", async (req, res) => {
   }
 });
 
-// PATCH update employee status/details
+// PATCH update employee details, assignment, status, or admin password reset
 app.patch("/api/employees/:id", async (req, res) => {
   try {
     const { id } = req.params;
-    const { full_name, role, zone, contact, status } = req.body;
+    const { full_name, role, zone, assigned_station, contact, status, last_reset, password_hash } = req.body;
     const result = await pool.query(
       `UPDATE employees
        SET full_name = COALESCE($1, full_name),
            role = COALESCE($2, role),
            zone = COALESCE($3, zone),
-           contact = COALESCE($4, contact),
-           status = COALESCE($5, status)
-       WHERE id = $6
+           assigned_station = COALESCE($4, assigned_station),
+           contact = COALESCE($5, contact),
+           status = COALESCE($6, status),
+           last_reset = COALESCE($7, last_reset),
+           password_hash = COALESCE($8, password_hash)
+       WHERE id = $9
        RETURNING *`,
-      [full_name, role, zone, contact, status, id]
+      [full_name, role, zone, assigned_station, contact, status, last_reset, password_hash, id]
     );
     if (result.rows.length === 0) {
       return res.status(404).json({ error: "Employee not found" });
@@ -99,7 +115,7 @@ app.post("/api/auth/login", async (req, res) => {
 
     const cleanUser = String(username).trim();
     const result = await pool.query(
-      `SELECT id, employee_code, full_name, role, status, last_reset, password_hash
+      `SELECT id, employee_code, full_name, role, status, last_reset, password_hash, assigned_station
        FROM employees
        WHERE LOWER(employee_code) = LOWER($1) OR LOWER(full_name) = LOWER($1)
        LIMIT 1`,
@@ -126,6 +142,7 @@ app.post("/api/auth/login", async (req, res) => {
       name: emp.full_name,
       username: emp.full_name,
       role: emp.role,
+      assignedStation: emp.assigned_station || "",
       status: emp.status
     });
   } catch (err) {
@@ -213,28 +230,106 @@ app.post("/api/customers", async (req, res) => {
   }
 });
 
-// PATCH update employee status/details/password reset (Admin - no current password required)
-app.patch("/api/employees/:id", async (req, res) => {
+// PATCH update an existing customer
+app.patch("/api/customers/:id", async (req, res) => {
   try {
     const { id } = req.params;
-    const { full_name, role, zone, contact, status, last_reset, password_hash } = req.body;
+    const {
+      account_id,
+      first_name,
+      last_name,
+      address,
+      zone,
+      classification,
+      primary_contact,
+      email,
+      meter_serial,
+      pipe_size,
+      initial_reading,
+      status,
+      status_reason,
+      total_due
+    } = req.body;
+
     const result = await pool.query(
-      `UPDATE employees
-       SET full_name = COALESCE($1, full_name),
-           role = COALESCE($2, role),
-           zone = COALESCE($3, zone),
-           contact = COALESCE($4, contact),
-           status = COALESCE($5, status),
-           last_reset = COALESCE($6, last_reset),
-           password_hash = COALESCE($7, password_hash)
-       WHERE id = $8
+      `UPDATE customers
+       SET account_id = COALESCE($1, account_id),
+           first_name = COALESCE($2, first_name),
+           last_name = COALESCE($3, last_name),
+           address = COALESCE($4, address),
+           zone = COALESCE($5, zone),
+           classification = COALESCE($6, classification),
+           primary_contact = COALESCE($7, primary_contact),
+           email = COALESCE($8, email),
+           meter_serial = COALESCE($9, meter_serial),
+           pipe_size = COALESCE($10, pipe_size),
+           initial_reading = COALESCE($11, initial_reading),
+           status = COALESCE($12, status),
+           status_reason = COALESCE($13, status_reason),
+           total_due = COALESCE($14, total_due)
+       WHERE id = $15
        RETURNING *`,
-      [full_name, role, zone, contact, status, last_reset, password_hash, id]
+      [
+        account_id,
+        first_name,
+        last_name,
+        address,
+        zone,
+        classification,
+        primary_contact,
+        email,
+        meter_serial,
+        pipe_size,
+        initial_reading !== undefined ? Number(initial_reading) : null,
+        status,
+        status_reason,
+        total_due !== undefined ? Number(total_due) : null,
+        id
+      ]
     );
+
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: "Employee not found" });
+      return res.status(404).json({ error: "Customer not found" });
     }
-    res.json(result.rows[0]);
+
+    const updatedCust = result.rows[0];
+    const cleanLast =
+      updatedCust.last_name && updatedCust.last_name !== "—" ? updatedCust.last_name : "";
+    const custFullName =
+      `${updatedCust.first_name || ""} ${cleanLast}`.trim() || "Customer";
+
+    // Keep linked child tables in sync when customer name/zone/classification changes
+    await Promise.all([
+      pool.query(
+        `UPDATE meter_readings
+         SET customer_name = $1,
+             zone = COALESCE($2, zone),
+             classification = COALESCE($3, classification),
+             updated_at = CURRENT_TIMESTAMP
+         WHERE account_no = $4`,
+        [
+          custFullName,
+          updatedCust.zone || null,
+          updatedCust.classification || null,
+          updatedCust.account_id
+        ]
+      ),
+      pool.query(
+        `UPDATE reading_audits
+         SET customer_name = $1,
+             zone = COALESCE($2, zone)
+         WHERE account_no = $3`,
+        [custFullName, updatedCust.zone || null, updatedCust.account_id]
+      ),
+      pool.query(
+        `UPDATE official_receipts
+         SET customer_name = $1
+         WHERE account_id = $2`,
+        [custFullName, updatedCust.account_id]
+      )
+    ]);
+
+    res.json(updatedCust);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -977,6 +1072,7 @@ app.get("/api/payments/accounts", async (req, res) => {
       id: c.account_id,
       name: `${c.first_name || ""} ${c.last_name || ""}`.trim() || "Customer",
       address: c.address || "",
+      zone: c.zone || "—",
       classification: c.classification || "Residential",
       status: c.status || "Active",
       bills: (billsByAccount.get(c.account_id) || []).map((b) => ({
@@ -985,6 +1081,7 @@ app.get("/api/payments/accounts", async (req, res) => {
         usage: b.usage,
         dueDate: b.due_date || "",
         status: b.status,
+        total: Number(b.total_amount ?? b.balance ?? 0),
         balance: Number(b.balance || 0)
       }))
     }));

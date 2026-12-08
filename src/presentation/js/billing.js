@@ -6,6 +6,21 @@ let routeFilter = "assigned";
 let statusFilter = "All";
 let currentMeters = [];
 
+function getLoggedInUser() {
+  try {
+    return JSON.parse(localStorage.getItem("sawasaUser") || "null");
+  } catch (_) {
+    return null;
+  }
+}
+
+function getAssignedZoneFilter() {
+  const user = getLoggedInUser();
+  return String(
+    user?.assignedStation || user?.assigned_station || user?.zone || ""
+  ).trim();
+}
+
 function fromDbMeter(row) {
   return {
     id: row.id,
@@ -107,12 +122,42 @@ function updateSummaryCards(visibleMeters) {
   document.getElementById("submittedCount").textContent = submittedCount;
 }
 
+function getRouteMeters() {
+  const noticeEl = document.getElementById("assignedZoneNotice");
+  const assignedZone = getAssignedZoneFilter();
+  const normalizedAssigned = assignedZone.toLowerCase();
+
+  if (routeFilter !== "assigned") {
+    if (noticeEl) {
+      noticeEl.textContent = "Showing all active customer zones.";
+    }
+    return currentMeters;
+  }
+
+  if (!normalizedAssigned || normalizedAssigned === "all zones") {
+    if (noticeEl) {
+      noticeEl.textContent = assignedZone
+        ? `Assigned to: ${assignedZone} (showing all zones).`
+        : "No specific zone assigned to your account—showing available meters.";
+    }
+    return currentMeters.filter((m) => m.assignedToMe !== false);
+  }
+
+  if (noticeEl) {
+    noticeEl.textContent = `Filtered to your assigned zone/station: ${assignedZone}`;
+  }
+
+  return currentMeters.filter(
+    (m) => String(m.zone || "").trim().toLowerCase() === normalizedAssigned
+  );
+}
+
 function renderMeterTable() {
   const tbody = document.getElementById("meterTableBody");
   const searchVal = (document.getElementById("meterSearchInput")?.value || "").trim().toLowerCase();
   if (!tbody) return;
 
-  const routeMeters = currentMeters.filter((m) => (routeFilter === "assigned" ? m.assignedToMe : true));
+  const routeMeters = getRouteMeters();
 
   updateSummaryCards(routeMeters);
 
@@ -129,10 +174,16 @@ function renderMeterTable() {
   });
 
   if (filtered.length === 0) {
+    const assignedZone = getAssignedZoneFilter();
+    const emptyMsg =
+      routeFilter === "assigned" && assignedZone && assignedZone.toLowerCase() !== "all zones"
+        ? `No meters found in your assigned zone (${assignedZone}).`
+        : "No meter records found for the current filter.";
+
     tbody.innerHTML = `
       <tr>
         <td colspan="8" style="text-align: center; color: var(--muted); padding: 1.5rem;">
-          No meter records found for the current filter.
+          ${emptyMsg}
         </td>
       </tr>
     `;

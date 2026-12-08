@@ -7,6 +7,30 @@
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/sidebar.css" />
   <style>
+
+    .main-content {
+      margin-left: 265px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    @media (max-width: 768px) {
+      #sidebar-container {
+      position: static;
+      width: 100%;
+      height: auto;
+      }
+
+    .sawasa-sidebar {
+      width: 100%;
+      height: auto;
+      }
+
+    .main-content {
+      margin-left: 0;
+      }
+    }
+    
     .breadcrumb {
       font-size: 0.8rem;
       color: var(--muted);
@@ -380,12 +404,11 @@
             <div class="form-group">
               <label for="payorName">Payor Name</label>
               <input type="text" id="payorName" placeholder="Enter payor name" required />
-              <div class="sub-helper">Selected total: <strong id="selectedTotalDisplay">₱0.00</strong></div>
             </div>
 
             <div class="form-group">
               <label for="amountTendered">Amount Tendered (₱)</label>
-              <input type="number" step="0.01" min="0" id="amountTendered" placeholder="0.00" required />
+              <input type="number" step="0.01" min="0.01" id="amountTendered" placeholder="0.00" required />
               <div class="sub-helper">Change: <strong id="changeDisplay">₱0.00</strong></div>
             </div>
             
@@ -441,6 +464,22 @@
       </section>
     </main>
   </div>
+
+  <!-- Official Receipt Modal (Immediate Print After Payment) -->
+  <div id="issuedReceiptModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.5);align-items:center;justify-content:center;padding:1rem;z-index:70;">
+    <div style="background:#ffffff;border-radius:12px;padding:1.5rem;width:100%;max-width:440px;border:1px solid var(--border);box-shadow:0 20px 25px -5px rgba(15,23,42,0.18);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.35rem;">
+        <h2 style="font-size:1.15rem;color:var(--primary);margin:0;">SAWASA Official Receipt</h2>
+        <span style="font-size:0.72rem;font-weight:700;text-transform:uppercase;background:#dcfce7;color:#15803d;padding:0.15rem 0.55rem;border-radius:5px;">Issued</span>
+      </div>
+      <div id="issuedReceiptBody" style="border-top:1px dashed #cbd5e1;border-bottom:1px dashed #cbd5e1;padding:0.85rem 0;margin:0.75rem 0 1rem;font-size:0.88rem;display:grid;gap:0.45rem;"></div>
+      <div style="display:flex;justify-content:flex-end;gap:0.6rem;">
+        <button type="button" id="closeIssuedReceiptBtn" class="btn-back-list">Close</button>
+        <button type="button" id="printIssuedReceiptBtn" class="btn-issue-receipt" style="padding:0.55rem 1rem;font-size:0.9rem;">🖨️ Print Receipt</button>
+      </div>
+    </div>
+  </div>
+
 
   <script src="js/app.js"></script>
   <script src="js/cashiering.js"></script>

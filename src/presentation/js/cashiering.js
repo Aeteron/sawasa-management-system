@@ -45,14 +45,17 @@ function formatPeso(amount) {
 }
 
 function formatPesoExact(amount) {
-  return `₱${Number(amount || 0).toLocaleString("en-PH", {
+  const clean = Number(amount || 0);
+  return `₱${(Math.abs(clean) < 0.005 ? 0 : clean).toLocaleString("en-PH", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
   })}`;
 }
 
 function getUnpaidSummary(customer) {
-  const unpaidBills = (customer.bills || []).filter((b) => b.status === "Unpaid" && Number(b.balance) > 0);
+  const unpaidBills = (customer.bills || []).filter(
+    (b) => b.status === "Unpaid" && Number(b.balance) > 0
+  );
   const total = unpaidBills.reduce((sum, b) => sum + Number(b.balance), 0);
   return { unpaidBills, total };
 }
@@ -65,8 +68,8 @@ function renderCustomerList() {
   const filtered = currentAccounts.filter((acc) => {
     return (
       !searchVal ||
-      acc.id.toLowerCase().includes(searchVal) ||
-      acc.name.toLowerCase().includes(searchVal)
+      String(acc.id).toLowerCase().includes(searchVal) ||
+      String(acc.name).toLowerCase().includes(searchVal)
     );
   });
 
@@ -103,6 +106,94 @@ function renderCustomerList() {
     .join("");
 }
 
+function syncTenderedFromPayment(force = false) {
+  const amtEl = document.getElementById("paymentAmount");
+  const tenderedEl = document.getElementById("amountTendered");
+  if (!amtEl || !tenderedEl) return;
+
+  if (!force && tenderedEl.dataset.manualOverride === "true") {
+    return;
+  }
+
+  const currentAmt = getEffectivePaymentAmount();
+  tenderedEl.value = currentAmt > 0 ? currentAmt.toFixed(2) : "";
+  tenderedEl.dataset.manualOverride = "false";
+}
+
+function bindBillSelectionEvents() {
+  const amtEl = document.getElementById("paymentAmount");
+  const tenderedEl = document.getElementById("amountTendered");
+
+  document.querySelectorAll(".bill-checkbox").forEach((cb) => {
+    cb.addEventListener("change", () => {
+      const nextTotal = getSelectedTotal();
+      if (amtEl) {
+        amtEl.value = nextTotal > 0 ? nextTotal.toFixed(2) : "";
+        amtEl.dataset.autoSynced = "true";
+      }
+      if (tenderedEl) {
+        tenderedEl.dataset.manualOverride = "false";
+      }
+      syncTenderedFromPayment(true);
+      updatePaymentTotals();
+    });
+  });
+
+  document.querySelectorAll("#billsTableBody tr").forEach((row) => {
+    const cb = row.querySelector(".bill-checkbox");
+    if (!cb) return;
+    row.style.cursor = "pointer";
+    row.addEventListener("click", (e) => {
+      if (e.target === cb) return;
+      cb.checked = !cb.checked;
+      cb.dispatchEvent(new Event("change"));
+    });
+  });
+}
+
+
+function renderUnpaidBillsTable(unpaidBills, autoCheckFirst = true) {
+  const tbody = document.getElementById("billsTableBody");
+  if (!tbody) return;
+
+  if (unpaidBills.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="7" style="text-align: center; color: var(--muted);">
+          No outstanding billing statements for this account.
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  tbody.innerHTML = unpaidBills
+    .map(
+      (bill, idx) => `
+        <tr>
+          <td>
+            <input
+              type="checkbox"
+              class="bill-checkbox"
+              data-bill-no="${bill.billNo}"
+              data-balance="${bill.balance}"
+              ${autoCheckFirst && idx === 0 ? "checked" : ""}
+            />
+          </td>
+          <td>${bill.billNo}</td>
+          <td>${bill.period}</td>
+          <td>${bill.usage}</td>
+          <td>${bill.dueDate}</td>
+          <td><span class="badge unpaid">${bill.status}</span></td>
+          <td>${formatPeso(bill.balance)}</td>
+        </tr>
+      `
+    )
+    .join("");
+
+  bindBillSelectionEvents();
+}
+
 window.openPaymentScreen = function (customerId) {
   selectedCustomerId = customerId;
   const customer = currentAccounts.find((c) => c.id === customerId);
@@ -121,68 +212,30 @@ window.openPaymentScreen = function (customerId) {
   const { unpaidBills, total } = getUnpaidSummary(customer);
   document.getElementById("detailTotalBalance").textContent = formatPeso(total);
 
-  const tbody = document.getElementById("billsTableBody");
-  if (unpaidBills.length === 0) {
-    tbody.innerHTML = `
-      <tr>
-        <td colspan="7" style="text-align: center; color: var(--muted);">
-          No outstanding billing statements for this account.
-        </td>
-      </tr>
-    `;
-  } else {
-    tbody.innerHTML = unpaidBills
-      .map(
-        (bill, idx) => `
-          <tr>
-            <td>
-              <input
-                type="checkbox"
-                class="bill-checkbox"
-                data-bill-no="${bill.billNo}"
-                data-balance="${bill.balance}"
-                ${idx === 0 ? "checked" : ""}
-              />
-            </td>
-            <td>${bill.billNo}</td>
-            <td>${bill.period}</td>
-            <td>${bill.usage}</td>
-            <td>${bill.dueDate}</td>
-            <td><span class="badge unpaid">${bill.status}</span></td>
-            <td>${formatPeso(bill.balance)}</td>
-          </tr>
-        `
-      )
-      .join("");
-  }
+  renderUnpaidBillsTable(unpaidBills, true);
 
   const dateInput = document.getElementById("paymentDate");
   if (dateInput && !dateInput.value) {
     dateInput.value = new Date().toISOString().split("T")[0];
   }
 
-  document.getElementById("payorName").value = "";
+  document.getElementById("payorName").value = customer.name || "";
   const initialSelected = getSelectedTotal();
   const amtInput = document.getElementById("paymentAmount");
   if (amtInput) {
     amtInput.value = initialSelected > 0 ? initialSelected.toFixed(2) : "";
     amtInput.dataset.autoSynced = "true";
   }
-  document.getElementById("amountTendered").value = "";
-  document.getElementById("paymentMethod").value = "";
+
+  const tenderedInput = document.getElementById("amountTendered");
+  if (tenderedInput) {
+    tenderedInput.value = initialSelected > 0 ? initialSelected.toFixed(2) : "";
+    tenderedInput.dataset.manualOverride = "false";
+  }
+
+  document.getElementById("paymentMethod").value = "Cash";
   document.getElementById("checkRefNo").value = "";
   document.getElementById("paymentRemarks").value = "";
-
-  document.querySelectorAll(".bill-checkbox").forEach((cb) => {
-    cb.addEventListener("change", () => {
-      const amtEl = document.getElementById("paymentAmount");
-      if (amtEl && amtEl.dataset.autoSynced !== "false") {
-        const nextTotal = getSelectedTotal();
-        amtEl.value = nextTotal > 0 ? nextTotal.toFixed(2) : "";
-      }
-      updatePaymentTotals();
-    });
-  });
 
   updatePaymentTotals();
 };
@@ -192,7 +245,7 @@ function getSelectedTotal() {
   document.querySelectorAll(".bill-checkbox:checked").forEach((cb) => {
     sum += Number(cb.dataset.balance || 0);
   });
-  return sum;
+  return Number(sum.toFixed(2));
 }
 
 function getEffectivePaymentAmount() {
@@ -201,20 +254,63 @@ function getEffectivePaymentAmount() {
   if (rawInput === "" || rawInput === undefined || rawInput === null) {
     return selectedTotal;
   }
-  return Math.max(0, Number(rawInput || 0));
+  const parsed = Number(rawInput);
+  return Number.isNaN(parsed) ? 0 : Math.max(0, parsed);
 }
 
 function updatePaymentTotals() {
   const selectedTotal = getSelectedTotal();
   const paymentAmount = getEffectivePaymentAmount();
-  const tendered = Number(document.getElementById("amountTendered")?.value || 0);
-  const change = tendered > paymentAmount ? tendered - paymentAmount : 0;
-  const remainingOnSelected = Math.max(0, selectedTotal - paymentAmount);
+  const tenderedRaw = document.getElementById("amountTendered")?.value;
+  const tendered = tenderedRaw === "" ? 0 : Math.max(0, Number(tenderedRaw || 0));
+  const change = tendered > paymentAmount ? Number((tendered - paymentAmount).toFixed(2)) : 0;
+  const remainingOnSelected = Math.max(0, Number((selectedTotal - paymentAmount).toFixed(2)));
 
-  document.getElementById("selectedTotalDisplay").textContent = formatPesoExact(selectedTotal);
+  const selEl = document.getElementById("selectedTotalDisplay");
   const remEl = document.getElementById("remainingAfterDisplay");
+  const chgEl = document.getElementById("changeDisplay");
+
+  if (selEl) selEl.textContent = formatPesoExact(selectedTotal);
   if (remEl) remEl.textContent = formatPesoExact(remainingOnSelected);
-  document.getElementById("changeDisplay").textContent = formatPesoExact(change);
+  if (chgEl) chgEl.textContent = formatPesoExact(change);
+}
+
+function openIssuedReceiptModal(receiptRecord, isPartial) {
+  const modal = document.getElementById("issuedReceiptModal");
+  const body = document.getElementById("issuedReceiptBody");
+  if (!modal || !body) return;
+
+  const sys = JSON.parse(localStorage.getItem("sawasaSystemSettings") || "{}");
+  const headerBlock = sys.districtName
+    ? `<div style="margin-bottom:0.4rem;padding-bottom:0.45rem;border-bottom:1px dashed #cbd5e1;font-size:0.8rem;">
+         <strong>${sys.districtName}</strong>${sys.tinHeader ? ` · ${sys.tinHeader}` : ""}<br />
+         ${sys.officeAddress || ""}${sys.contactNumber ? ` · ${sys.contactNumber}` : ""}
+       </div>`
+    : "";
+
+  const billsText = Array.isArray(receiptRecord.paidBills) && receiptRecord.paidBills.length
+    ? receiptRecord.paidBills.join(", ")
+    : "—";
+
+  body.innerHTML = `
+    ${headerBlock}
+    <div style="display:flex;justify-content:space-between;gap:1rem;"><span>OR Number:</span><strong>${receiptRecord.orNumber}</strong></div>
+    <div style="display:flex;justify-content:space-between;gap:1rem;"><span>Customer:</span><strong>${receiptRecord.customerName} (${receiptRecord.customerId})</strong></div>
+    <div style="display:flex;justify-content:space-between;gap:1rem;"><span>Payor:</span><span>${receiptRecord.payorName}</span></div>
+    <div style="display:flex;justify-content:space-between;gap:1rem;"><span>Bills Covered:</span><span>${billsText}</span></div>
+    <div style="display:flex;justify-content:space-between;gap:1rem;"><span>Payment Date:</span><span>${receiptRecord.paymentDate}</span></div>
+    <div style="display:flex;justify-content:space-between;gap:1rem;"><span>Method:</span><span>${receiptRecord.paymentMethod}${receiptRecord.checkRefNo ? ` · ${receiptRecord.checkRefNo}` : ""}</span></div>
+    <div style="display:flex;justify-content:space-between;gap:1rem;"><span>Amount Paid:</span><strong>${formatPesoExact(receiptRecord.amountPaid)}${isPartial ? " (Partial)" : ""}</strong></div>
+    <div style="display:flex;justify-content:space-between;gap:1rem;"><span>Amount Tendered:</span><span>${formatPesoExact(receiptRecord.amountTendered)}</span></div>
+    <div style="display:flex;justify-content:space-between;gap:1rem;"><span>Change:</span><strong>${formatPesoExact(receiptRecord.change)}</strong></div>
+  `;
+
+  modal.style.display = "flex";
+}
+
+function closeIssuedReceiptModal() {
+  const modal = document.getElementById("issuedReceiptModal");
+  if (modal) modal.style.display = "none";
 }
 
 async function handlePaymentSubmit(event) {
@@ -228,18 +324,20 @@ async function handlePaymentSubmit(event) {
   }
 
   const selectedTotal = getSelectedTotal();
-  const amountToPay = getEffectivePaymentAmount();
-  const tendered = Number(document.getElementById("amountTendered").value || 0);
+  const amountToPay = Number(getEffectivePaymentAmount().toFixed(2));
+  const tendered = Number(Number(document.getElementById("amountTendered").value || 0).toFixed(2));
 
   if (amountToPay <= 0) {
     alert("Please enter a payment amount greater than ₱0.00.");
     return;
   }
   if (amountToPay > selectedTotal + 0.009) {
-    alert(`Payment amount (${formatPesoExact(amountToPay)}) cannot exceed selected bills total (${formatPesoExact(selectedTotal)}).`);
+    alert(
+      `Payment amount (${formatPesoExact(amountToPay)}) cannot exceed selected bills total (${formatPesoExact(selectedTotal)}).`
+    );
     return;
   }
-  if (tendered < amountToPay) {
+  if (tendered + 0.009 < amountToPay) {
     alert("Amount tendered must be at least equal to the payment amount.");
     return;
   }
@@ -249,7 +347,7 @@ async function handlePaymentSubmit(event) {
   const paymentMethod = document.getElementById("paymentMethod").value;
   const checkRefNo = document.getElementById("checkRefNo").value.trim();
   const remarks = document.getElementById("paymentRemarks").value.trim();
-  const change = tendered - amountToPay;
+  const change = Math.max(0, Number((tendered - amountToPay).toFixed(2)));
 
   const customer = currentAccounts.find((c) => c.id === selectedCustomerId);
   if (!customer) return;
@@ -271,6 +369,9 @@ async function handlePaymentSubmit(event) {
     ? (remarks ? `${remarks} (Partial Payment)` : "Partial Payment")
     : remarks;
 
+  const savedUser = JSON.parse(localStorage.getItem("sawasaUser") || "null");
+  const cashierName = savedUser?.name || savedUser?.username || "Cashier";
+
   const receiptRecord = {
     orNumber,
     customerId: customer.id,
@@ -283,7 +384,9 @@ async function handlePaymentSubmit(event) {
     paymentDate,
     paymentMethod,
     checkRefNo,
-    remarks: finalRemarks
+    cashier: cashierName,
+    remarks: finalRemarks,
+    isPartial
   };
 
   try {
@@ -309,7 +412,10 @@ async function handlePaymentSubmit(event) {
   const allocLookup = new Map(billAllocations.map((b) => [b.billNo, b.applyAmount]));
   customer.bills = (customer.bills || []).map((bill) => {
     if (allocLookup.has(bill.billNo)) {
-      const nextBal = Math.max(0, Number((Number(bill.balance || 0) - allocLookup.get(bill.billNo)).toFixed(2)));
+      const nextBal = Math.max(
+        0,
+        Number((Number(bill.balance || 0) - allocLookup.get(bill.billNo)).toFixed(2))
+      );
       return {
         ...bill,
         balance: nextBal,
@@ -328,44 +434,7 @@ async function handlePaymentSubmit(event) {
   const { unpaidBills, total: remainingBalance } = getUnpaidSummary(customer);
   document.getElementById("detailTotalBalance").textContent = formatPeso(remainingBalance);
 
-  const tbody = document.getElementById("billsTableBody");
-  if (unpaidBills.length === 0) {
-    tbody.innerHTML = `
-      <tr>
-        <td colspan="7" style="text-align: center; color: var(--muted);">
-          All bills for this account have been paid.
-        </td>
-      </tr>
-    `;
-  } else {
-    tbody.innerHTML = unpaidBills
-      .map(
-        (bill, idx) => `
-          <tr>
-            <td>
-              <input
-                type="checkbox"
-                class="bill-checkbox"
-                data-bill-no="${bill.billNo}"
-                data-balance="${bill.balance}"
-                ${idx === 0 ? "checked" : ""}
-              />
-            </td>
-            <td>${bill.billNo}</td>
-            <td>${bill.period}</td>
-            <td>${bill.usage}</td>
-            <td>${bill.dueDate}</td>
-            <td><span class="badge unpaid">${bill.status}</span></td>
-            <td>${formatPeso(bill.balance)}</td>
-          </tr>
-        `
-      )
-      .join("");
-
-    document.querySelectorAll(".bill-checkbox").forEach((cb) => {
-      cb.addEventListener("change", updatePaymentTotals);
-    });
-  }
+  renderUnpaidBillsTable(unpaidBills, true);
 
   const amtEl = document.getElementById("paymentAmount");
   if (amtEl) {
@@ -373,23 +442,22 @@ async function handlePaymentSubmit(event) {
     amtEl.value = nextSel > 0 ? nextSel.toFixed(2) : "";
     amtEl.dataset.autoSynced = "true";
   }
-  updatePaymentTotals();
 
-  const sys = JSON.parse(localStorage.getItem("sawasaSystemSettings") || "{}");
-  const headerBlock = sys.districtName
-    ? `<div style="margin-bottom:0.5rem;padding-bottom:0.5rem;border-bottom:1px dashed #cbd5e1;font-size:0.82rem;">
-         <strong>${sys.districtName}</strong>${sys.tinHeader ? ` · ${sys.tinHeader}` : ""}<br />
-         ${sys.officeAddress || ""}${sys.contactNumber ? ` · ${sys.contactNumber}` : ""}
-       </div>`
-    : "";
+  const tenderedEl = document.getElementById("amountTendered");
+  if (tenderedEl) {
+    tenderedEl.dataset.manualOverride = "false";
+  }
+  syncTenderedFromPayment(true);
+  updatePaymentTotals();
 
   const banner = document.getElementById("receiptBanner");
   banner.innerHTML = `
-    ${headerBlock}
     <strong>Official Receipt Issued: ${orNumber}</strong> ${isPartial ? "(Partial Payment)" : ""}<br />
     Payor: ${payorName} · Paid: ${formatPesoExact(amountToPay)} · Tendered: ${formatPesoExact(tendered)} · Change: ${formatPesoExact(change)} · Method: ${paymentMethod} (${paymentDate})
   `;
   banner.classList.add("visible");
+
+  openIssuedReceiptModal(receiptRecord, isPartial);
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -398,10 +466,22 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("customerSearchInput")?.addEventListener("input", renderCustomerList);
   document.getElementById("paymentAmount")?.addEventListener("input", (e) => {
     e.target.dataset.autoSynced = "false";
+    syncTenderedFromPayment(false);
     updatePaymentTotals();
   });
-  document.getElementById("amountTendered")?.addEventListener("input", updatePaymentTotals);
+  document.getElementById("amountTendered")?.addEventListener("input", (e) => {
+    e.target.dataset.manualOverride = "true";
+    updatePaymentTotals();
+  });
   document.getElementById("paymentForm")?.addEventListener("submit", handlePaymentSubmit);
+
+  document.getElementById("closeIssuedReceiptBtn")?.addEventListener("click", closeIssuedReceiptModal);
+  document.getElementById("printIssuedReceiptBtn")?.addEventListener("click", () => {
+    window.print();
+  });
+  document.getElementById("issuedReceiptModal")?.addEventListener("click", (e) => {
+    if (e.target.id === "issuedReceiptModal") closeIssuedReceiptModal();
+  });
 
   document.getElementById("backToCustomersBtn")?.addEventListener("click", () => {
     document.getElementById("paymentDetailView").style.display = "none";

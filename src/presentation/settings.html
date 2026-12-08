@@ -7,6 +7,101 @@
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/sidebar.css" />
   <style>
+
+    .main-content {
+      margin-left: 265px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    @media (max-width: 768px) {
+      #sidebar-container {
+      position: static;
+      width: 100%;
+      height: auto;
+      }
+
+    .sawasa-sidebar {
+      width: 100%;
+      height: auto;
+      }
+
+    .main-content {
+      margin-left: 0;
+      }
+    }
+
+    .zone-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      padding: 1rem;
+    }
+
+    .zone-modal-backdrop.open {
+      display: flex;
+    }
+
+    .zone-modal-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      width: 100%;
+      max-width: 440px;
+      padding: 1.5rem;
+      box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.15);
+    }
+
+    .zone-modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.35rem;
+    }
+
+    .zone-modal-header h3 {
+      font-size: 1.1rem;
+      color: var(--text);
+      margin: 0;
+    }
+
+    .zone-modal-close {
+      background: transparent;
+      border: none;
+      font-size: 1.25rem;
+      color: var(--muted);
+      cursor: pointer;
+      line-height: 1;
+    }
+
+    .zone-modal-sub {
+      font-size: 0.84rem;
+      color: var(--muted);
+      margin-bottom: 1.15rem;
+    }
+
+    .zone-modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.65rem;
+      margin-top: 1.25rem;
+    }
+
+    .btn-zone-cancel {
+      padding: 0.55rem 1rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+
     .breadcrumb {
       font-size: 0.8rem;
       color: var(--muted);
@@ -370,6 +465,36 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <!-- Edit / Rename Zone Modal -->
+  <div class="zone-modal-backdrop" id="editZoneModal">
+    <div class="zone-modal-card">
+      <div class="zone-modal-header">
+        <h3>Edit / Rename Service Zone</h3>
+        <button type="button" class="zone-modal-close" id="closeEditZoneModalBtn">&times;</button>
+      </div>
+      <p class="zone-modal-sub">Renaming this zone will also update matching customer, meter reading, complaint, and application records.</p>
+
+      <form id="editZoneForm">
+        <input type="hidden" id="editZoneIndex" />
+
+        <div class="form-group">
+          <label for="editZoneNameInput">Zone Name</label>
+          <input type="text" id="editZoneNameInput" required placeholder="e.g. Zone A - Poblacion" />
+        </div>
+
+        <div class="form-group" style="margin-bottom: 0;">
+          <label for="editZoneDescInput">Description (Optional)</label>
+          <input type="text" id="editZoneDescInput" placeholder="Area or purok notes" />
+        </div>
+
+        <div class="zone-modal-actions">
+          <button type="button" class="btn-zone-cancel" id="cancelEditZoneBtn">Cancel</button>
+          <button type="submit" class="btn-save-config">Save Changes</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <script src="js/app.js"></script>

@@ -7,6 +7,29 @@
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/sidebar.css" />
   <style>
+    .main-content {
+      margin-left: 265px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    @media (max-width: 768px) {
+      #sidebar-container {
+      position: static;
+      width: 100%;
+      height: auto;
+      }
+
+    .sawasa-sidebar {
+      width: 100%;
+      height: auto;
+      }
+
+    .main-content {
+      margin-left: 0;
+      }
+    }
+    
     .breadcrumb {
       font-size: 0.8rem;
       color: var(--muted);
@@ -219,10 +242,11 @@
     <main class="main-content">
       <div class="breadcrumb">Meter Reading/Water Meter Reading</div>
 
-      <div class="page-header">
+        <div class="page-header">
         <div>
           <h1>Water Meter Reading</h1>
           <p id="billingPeriodSubtitle">Record monthly meter readings for billing period: 2026-11</p>
+          <p id="assignedZoneNotice" style="font-size: 0.82rem; color: var(--muted); margin-top: 0.2rem;"></p>
         </div>
 
         <div class="pill-switch" id="routeFilterTabs">
