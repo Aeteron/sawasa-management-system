@@ -1,7 +1,7 @@
 const SAWASA_API_ORIGIN =
   window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
     ? "http://localhost:5500"
-    : "https://YOUR-RENDER-SERVICE.onrender.com";
+    : "https://sawasa-management-system.onrender.com/";
 
 const API_BASE_URL = SAWASA_API_ORIGIN;
 const SAWASA_API_BASE = `${SAWASA_API_ORIGIN}/api`;
