@@ -1,5 +1,5 @@
 const COMPLAINTS_STORAGE_KEY = "sawasaComplaintsTickets";
-const COMPLAINTS_API_BASE = "http://localhost:5500/api/complaints";
+const COMPLAINTS_API_BASE = `${SAWASA_API_BASE}/complaints`;
 
 let selectedTicketStatus = "All";
 let currentTickets = [];

@@ -1,6 +1,6 @@
 const CONNECTIONS_STORAGE_KEY = "sawasaConnectionApplications";
 const CUSTOMERS_STORAGE_KEY = "sawasaCustomerDirectory";
-const CONNECTIONS_API_BASE = "http://localhost:5500/api/connections";
+const CONNECTIONS_API_BASE = `${SAWASA_API_BASE}/connections`;
 
 let selectedAppType = "All";
 let currentApps = [];

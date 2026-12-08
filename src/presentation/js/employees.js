@@ -1,7 +1,7 @@
 const STORAGE_KEY = "sawasaEmployees";
 const EMP_ZONES_CACHE_KEY = "sawasaSystemZones";
-const API_BASE = "http://localhost:5500/api/employees";
-const EMP_ZONES_API = "http://localhost:5500/api/zones";
+const API_BASE = `${SAWASA_API_BASE}/employees`;
+const EMP_ZONES_API = `${SAWASA_API_BASE}/zones`;
 
 const defaultEmployees = [
   {

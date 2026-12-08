@@ -1,6 +1,6 @@
 const AUDIT_STORAGE_KEY = "sawasaReadingAudits";
 const METERS_SOURCE_KEY = "sawasaMeterReadings";
-const AUDIT_API_BASE = "http://localhost:5500/api/reading-audits";
+const AUDIT_API_BASE = `${SAWASA_API_BASE}/reading-audits`;
 const SUPERVISOR_PIN = "SUP-2026";
 
 let auditRoute = "assigned";

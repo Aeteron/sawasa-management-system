@@ -1,6 +1,6 @@
 const METER_READINGS_KEY = "sawasaMeterReadings";
 const SETTINGS_KEY = "sawasaSystemSettings";
-const METER_API_BASE = "http://localhost:5500/api/meter-readings";
+const METER_API_BASE = `${SAWASA_API_BASE}/billing`;
 
 let routeFilter = "assigned";
 let statusFilter = "All";

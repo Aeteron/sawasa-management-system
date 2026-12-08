@@ -1,8 +1,7 @@
 const SETTINGS_STORAGE_KEY = "sawasaSystemSettings";
-const SETTINGS_API_URL = "http://localhost:5500/api/settings";
+const SETTINGS_API_URL = `${SAWASA_API_BASE}/settings`;
 const ZONES_STORAGE_KEY = "sawasaSystemZones";
-const ZONES_API_URL = "http://localhost:5500/api/zones";
-
+const ZONES_API_URL = `${SAWASA_API_BASE}/zones`;
 const fieldIds = [
   "districtName",
   "tinHeader",

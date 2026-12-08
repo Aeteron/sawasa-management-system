@@ -1,8 +1,15 @@
-const API_BASE_URL = "http://localhost:5500";
-const LOGIN_API = `${API_BASE_URL}/api/auth/login`;
-const CHANGE_PASSWORD_API = `${API_BASE_URL}/api/auth/change-password`;
-const SETTINGS_API = `${API_BASE_URL}/api/settings`;
-const ZONES_API = `${API_BASE_URL}/api/zones`;
+const SAWASA_API_ORIGIN =
+  window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
+    ? "http://localhost:5500"
+    : "https://YOUR-RENDER-SERVICE.onrender.com";
+
+const API_BASE_URL = SAWASA_API_ORIGIN;
+const SAWASA_API_BASE = `${SAWASA_API_ORIGIN}/api`;
+
+const LOGIN_API = `${SAWASA_API_BASE}/auth/login`;
+const CHANGE_PASSWORD_API = `${SAWASA_API_BASE}/auth/change-password`;
+const SETTINGS_API = `${SAWASA_API_BASE}/settings`;
+const ZONES_API = `${SAWASA_API_BASE}/zones`;
 const EMPLOYEES_LOCAL_KEY = "sawasaEmployees";
 const USER_LOCAL_KEY = "sawasaUser";
 

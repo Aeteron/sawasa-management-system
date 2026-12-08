@@ -7,13 +7,26 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-const pool = new Pool({
-  host: process.env.PG_HOST,
-  port: Number(process.env.PG_PORT || 5432),
-  user: process.env.PG_USER,
-  password: process.env.PG_PASSWORD,
-  database: process.env.PG_DATABASE
-});
+const useSsl =
+  Boolean(process.env.DATABASE_URL) ||
+  process.env.NODE_ENV === "production" ||
+  String(process.env.PG_SSL || "").toLowerCase() === "true";
+
+const pool = new Pool(
+  process.env.DATABASE_URL
+    ? {
+        connectionString: process.env.DATABASE_URL,
+        ssl: useSsl ? { rejectUnauthorized: false } : false
+      }
+    : {
+        host: process.env.PG_HOST,
+        port: Number(process.env.PG_PORT || 5432),
+        user: process.env.PG_USER,
+        password: process.env.PG_PASSWORD,
+        database: process.env.PG_DATABASE,
+        ssl: useSsl ? { rejectUnauthorized: false } : false
+      }
+);
 
 // Test PostgreSQL connection
 app.get("/api/health", async (req, res) => {

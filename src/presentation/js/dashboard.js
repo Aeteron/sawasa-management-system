@@ -1,4 +1,4 @@
-const DASHBOARD_API_BASE = "http://localhost:5500/api/dashboard";
+const DASHBOARD_API_BASE = `${SAWASA_API_BASE}/dashboard`;
 
 let currentPeriods = [];
 

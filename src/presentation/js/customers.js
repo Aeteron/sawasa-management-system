@@ -1,6 +1,5 @@
 const CUSTOMERS_STORAGE_KEY = "sawasaCustomerDirectory";
-const CUSTOMERS_API_BASE = "http://localhost:5500/api/customers";
-
+const CUSTOMERS_API_BASE = `${SAWASA_API_BASE}/customers`;
 let activeMemberId = null;
 let activeDetailTab = "bills";
 let currentMembers = [];

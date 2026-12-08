@@ -1,6 +1,6 @@
 const CUSTOMERS_KEY = "sawasaPaymentAccounts";
 const RECEIPTS_KEY = "sawasaOfficialReceipts";
-const PAYMENTS_API_BASE = "http://localhost:5500/api/payments";
+const PAYMENTS_API_BASE = `${SAWASA_API_BASE}/payments`;
 
 let selectedCustomerId = null;
 let currentAccounts = [];

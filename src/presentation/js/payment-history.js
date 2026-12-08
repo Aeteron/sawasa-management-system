@@ -1,8 +1,7 @@
 const HISTORY_RECEIPTS_KEY = "sawasaOfficialReceipts";
 const HISTORY_ACCOUNTS_KEY = "sawasaPaymentAccounts";
-const RECEIPTS_API_URL = "http://localhost:5500/api/payments/receipts";
-const ACCOUNTS_API_URL = "http://localhost:5500/api/payments/accounts";
-
+const RECEIPTS_API_URL = `${SAWASA_API_BASE}/payments/receipts`;
+const ACCOUNTS_API_URL = `${SAWASA_API_BASE}/payments/accounts`;
 let activeHistoryTab = "receipt-search";
 let allHistoryRecords = [];
 let visibleHistoryRecords = [];
