@@ -186,20 +186,33 @@ async function loadZones() {
   renderZonesTable();
 }
 
-window.editZoneItem = async function (index) {
+function closeEditZoneModal() {
+  document.getElementById("editZoneModal")?.classList.remove("open");
+}
+
+window.editZoneItem = function (index) {
   const zone = currentZones[index];
   if (!zone) return;
 
-  const updatedName = prompt("Rename zone:", zone.zone_name);
-  if (updatedName === null) return;
-  const cleanName = updatedName.trim();
+  document.getElementById("editZoneIndex").value = index;
+  document.getElementById("editZoneNameInput").value = zone.zone_name || "";
+  document.getElementById("editZoneDescInput").value = zone.description || "";
+  document.getElementById("editZoneModal").classList.add("open");
+  document.getElementById("editZoneNameInput")?.focus();
+};
+
+window.updateZoneItem = async function () {
+  const index = Number(document.getElementById("editZoneIndex")?.value);
+  const zone = currentZones[index];
+  if (!zone) return;
+
+  const cleanName = (document.getElementById("editZoneNameInput")?.value || "").trim();
+  const cleanDesc = (document.getElementById("editZoneDescInput")?.value || "").trim();
+
   if (!cleanName) {
-    alert("Zone name cannot be empty.");
+    alert("Please enter a zone name.");
     return;
   }
-
-  const updatedDesc = prompt("Zone description:", zone.description || "");
-  const cleanDesc = updatedDesc === null ? (zone.description || "") : updatedDesc.trim();
 
   try {
     if (zone.id) {
@@ -209,8 +222,7 @@ window.editZoneItem = async function (index) {
         body: JSON.stringify({ zone_name: cleanName, description: cleanDesc })
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const saved = await res.json();
-      currentZones[index] = saved;
+      currentZones[index] = await res.json();
     } else {
       currentZones[index] = { ...zone, zone_name: cleanName, description: cleanDesc };
     }
@@ -220,6 +232,7 @@ window.editZoneItem = async function (index) {
   }
 
   localStorage.setItem(ZONES_STORAGE_KEY, JSON.stringify(currentZones));
+  closeEditZoneModal();
   renderZonesTable();
 };
 
@@ -250,6 +263,17 @@ document.addEventListener("DOMContentLoaded", () => {
   if (form) {
     form.addEventListener("submit", saveSettings);
   }
+
+  document.getElementById("closeEditZoneModalBtn")?.addEventListener("click", closeEditZoneModal);
+  document.getElementById("cancelEditZoneBtn")?.addEventListener("click", closeEditZoneModal);
+  document.getElementById("editZoneModal")?.addEventListener("click", (e) => {
+    if (e.target.id === "editZoneModal") closeEditZoneModal();
+  });
+
+  document.getElementById("editZoneForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await window.updateZoneItem();
+  });
 
   document.getElementById("addZoneBtn")?.addEventListener("click", async () => {
     const nameInput = document.getElementById("newZoneNameInput");
