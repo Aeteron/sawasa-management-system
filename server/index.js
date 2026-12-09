@@ -1290,10 +1290,7 @@ app.get("/api/dashboard", async (req, res) => {
     const periodMap = new Map();
     for (let m = 12; m >= 1; m--) {
       const mm = String(m).padStart(2, "0");
-      const key = `${year}-${mm}`;
-      periodMap.set(key, {
-        period: key,
-        label: `${monthShort[m - 1]} ${year} (${key})`,
+      const key = `${year}-${mm}`; periodMap.set(key, { period: key, label: `${monthShort[m - 1]} ${year} (${key})`,
         monthShort: monthNames[m - 1],
         consumption: 0,
         billed: 0,
@@ -1307,20 +1304,21 @@ app.get("/api/dashboard", async (req, res) => {
       if (d && !Number.isNaN(d.getTime())) {
         const pKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
         if (periodMap.has(pKey)) {
-          const entry = periodMap.get(pKey);
-          entry.consumption += Number(r.consumption || 0);
-          entry.billed += Number(r.est_bill || 0);
+          periodMap.get(pKey).consumption += Number(r.consumption || 0);
         }
       }
     }
 
     for (const b of bills) {
-      const pKey = b.period && /^\d{4}-\d{2}$/.test(b.period)
-        ? b.period
-        : (b.created_at ? `${new Date(b.created_at).getFullYear()}-${String(new Date(b.created_at).getMonth() + 1).padStart(2, "0")}` : null);
-      if (pKey && periodMap.has(pKey) && submittedReadings.length === 0) {
-        const entry = periodMap.get(pKey);
-        entry.billed += Number(b.balance || 0);
+      const pKey =
+        b.period && /^\d{4}-\d{2}$/.test(b.period)
+          ? b.period
+          : b.created_at
+            ? `${new Date(b.created_at).getFullYear()}-${String(new Date(b.created_at).getMonth() + 1).padStart(2, "0")}`
+            : null;
+      if (pKey && periodMap.has(pKey)) {
+        const originalBillTotal = b.total_amount ?? b.amount ?? b.bill_amount ?? b.balance ?? 0;
+        periodMap.get(pKey).billed += Number(originalBillTotal || 0);
       }
     }
 
