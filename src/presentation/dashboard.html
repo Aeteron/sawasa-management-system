@@ -310,7 +310,7 @@
         <h1>Dashboard</h1>
         <div class="dash-subtitle">
           District Operations Overview<br />
-          Month: November
+          <span id="dashMonthLabel">Month: December</span>
         </div>
       </div>
 
@@ -353,17 +353,17 @@
       <!-- Row 2 of KPIs + Quick Action Stack -->
       <section class="dash-kpi-grid">
         <div class="dash-card">
-          <div class="dash-card-title">Unpaid &amp; Overdue Bills</div>
+          <div class="dash-card-title">Unpaid & Overdue Bills</div>
           <div class="dash-big-peso" id="dashUnpaidTotal">₱15,166.00</div>
           <div class="dash-card-meta" id="dashUnpaidMeta">
-            9 open bills &nbsp; <span class="overdue-highlight">4 overdue (₱4,631.00)</span>
+            9 open bills   <span class="overdue-highlight">4 overdue (₱4,631.00)</span>
           </div>
         </div>
 
         <div class="dash-card">
           <div class="dash-card-title">Monthly Water Consumption</div>
           <div class="dash-big-peso" id="dashMonthlyConsumption">207 m³</div>
-          <div class="dash-card-meta">Recorded for 2026-11</div>
+          <div class="dash-card-meta" id="dashConsumptionPeriod">Recorded for 2026-12</div>
         </div>
 
         <div class="quick-action-stack">
@@ -379,7 +379,7 @@
           <a href="complaints.html" class="quick-action-link">
             <div>
               <div class="quick-action-label">Active Complaints</div>
-              <div class="quick-action-label">&amp; Leaks</div>
+              <div class="quick-action-label">& Leaks</div>
             </div>
             <div class="quick-action-value" id="quickOpenTickets">2 open tickets</div>
             <span class="quick-action-arrow">↗</span>

@@ -1241,6 +1241,31 @@ app.get("/api/payments/receipts", async (req, res) => {
   }
 });
 
+function formatLocalDate(val) {
+  if (!val) return "";
+  if (typeof val === "string") {
+    const match = val.match(/^(\d{4}-\d{2}-\d{2})/);
+    if (match) return match[1];
+  }
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return "";
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function extractPeriodKey(val) {
+  if (!val) return null;
+  if (typeof val === "string") {
+    const ymMatch = val.match(/^(\d{4}-\d{2})(?:$|[-T\s])/);
+    if (ymMatch) return ymMatch[1];
+  }
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return null;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
 // GET live dashboard overview & monthly period breakdown
 app.get("/api/dashboard", async (req, res) => {
   try {
@@ -1278,37 +1303,54 @@ app.get("/api/dashboard", async (req, res) => {
     const inactiveCount = customers.filter((c) => c.status === "Inactive").length;
 
     const totalCollected = receipts.reduce((sum, r) => sum + Number(r.amount_paid || 0), 0);
-    const todayStr = new Date().toISOString().split("T")[0];
+    const todayStr = formatLocalDate(new Date());
     const todayCollected = receipts
-      .filter((r) => String(r.payment_date || "").slice(0, 10) === todayStr)
+      .filter((r) => formatLocalDate(r.payment_date || r.created_at) === todayStr)
       .reduce((sum, r) => sum + Number(r.amount_paid || 0), 0);
 
     const unpaidBills = bills.filter((b) => b.status === "Unpaid" && Number(b.balance || 0) > 0);
     const unpaidTotal = unpaidBills.reduce((sum, b) => sum + Number(b.balance || 0), 0);
-    const overdueBills = unpaidBills.filter((b) => b.due_date && String(b.due_date) < todayStr);
+    const overdueBills = unpaidBills.filter((b) => {
+      const dueStr = formatLocalDate(b.due_date);
+      return dueStr && dueStr < todayStr;
+    });
     const overdueTotal = overdueBills.reduce((sum, b) => sum + Number(b.balance || 0), 0);
 
     const submittedReadings = readings.filter((r) => r.status === "Submitted");
-    const totalConsumption = submittedReadings.reduce((sum, r) => sum + Number(r.consumption || 0), 0);
+    const getReadingConsumption = (r) => {
+      if (r.consumption !== null && r.consumption !== undefined && r.consumption !== "") {
+        return Number(r.consumption || 0);
+      }
+      if (r.current_reading !== null && r.current_reading !== undefined) {
+        return Math.max(0, Number(r.current_reading) - Number(r.previous_reading || 0));
+      }
+      return 0;
+    };
+
+    const totalConsumption = submittedReadings.reduce((sum, r) => sum + getReadingConsumption(r), 0);
 
     const pendingAudits = audits.filter((a) => a.correction_status === "Pending (New)").length;
     const openTickets = tickets.filter((t) => t.status === "Open" || t.status === "In Progress").length;
     const inProgressApps = apps.filter((a) => !["Installed", "Cancelled"].includes(a.status)).length;
 
-    const monthNames = [
-      "January", "February", "March", "April", "May", "June",
-      "July", "August", "September", "October", "November", "December"
-    ];
     const monthShort = [
       "Jan", "Feb", "Mar", "Apr", "May", "Jun",
       "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+    ];
+    const monthFull = [
+      "January", "February", "March", "April", "May", "June",
+      "July", "August", "September", "October", "November", "December"
     ];
 
     const periodMap = new Map();
     for (let m = 12; m >= 1; m--) {
       const mm = String(m).padStart(2, "0");
-      const key = `${year}-${mm}`; periodMap.set(key, { period: key, label: `${monthShort[m - 1]} ${year} (${key})`,
-        monthShort: monthNames[m - 1],
+      const key = `${year}-${mm}`;
+      periodMap.set(key, {
+        period: key,
+        label: `${monthShort[m - 1]} ${year} (${key})`,
+        monthShort: monthShort[m - 1],
+        monthName: monthFull[m - 1],
         consumption: 0,
         billed: 0,
         collected: 0
@@ -1316,37 +1358,24 @@ app.get("/api/dashboard", async (req, res) => {
     }
 
     for (const r of submittedReadings) {
-      const dateStr = r.read_date || r.created_at;
-      const d = dateStr ? new Date(dateStr) : null;
-      if (d && !Number.isNaN(d.getTime())) {
-        const pKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-        if (periodMap.has(pKey)) {
-          periodMap.get(pKey).consumption += Number(r.consumption || 0);
-        }
+      const pKey = extractPeriodKey(r.period || r.read_date || r.created_at);
+      if (pKey && periodMap.has(pKey)) {
+        periodMap.get(pKey).consumption += getReadingConsumption(r);
       }
     }
 
     for (const b of bills) {
-      const pKey =
-        b.period && /^\d{4}-\d{2}$/.test(b.period)
-          ? b.period
-          : b.created_at
-            ? `${new Date(b.created_at).getFullYear()}-${String(new Date(b.created_at).getMonth() + 1).padStart(2, "0")}`
-            : null;
+      const pKey = extractPeriodKey(b.period || b.billing_period || b.created_at);
       if (pKey && periodMap.has(pKey)) {
-        const originalBillTotal = b.total_amount ?? b.amount ?? b.bill_amount ?? b.balance ?? 0;
+        const originalBillTotal = b.total_amount ?? b.amount ?? b.bill_amount ?? b.amount_due ?? b.balance ?? 0;
         periodMap.get(pKey).billed += Number(originalBillTotal || 0);
       }
     }
 
     for (const rc of receipts) {
-      const pDate = rc.payment_date || rc.created_at;
-      const d = pDate ? new Date(pDate) : null;
-      if (d && !Number.isNaN(d.getTime())) {
-        const pKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-        if (periodMap.has(pKey)) {
-          periodMap.get(pKey).collected += Number(rc.amount_paid || 0);
-        }
+      const pKey = extractPeriodKey(rc.payment_date || rc.paid_at || rc.created_at);
+      if (pKey && periodMap.has(pKey)) {
+        periodMap.get(pKey).collected += Number(rc.amount_paid || 0);
       }
     }
 

@@ -2,11 +2,46 @@ const DASHBOARD_API_BASE = `${SAWASA_API_BASE}/dashboard`;
 
 let currentPeriods = [];
 
+const FULL_MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December"
+];
+
 function formatPeso(amount) {
   return `₱${Number(amount || 0).toLocaleString("en-PH", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
   })}`;
+}
+
+function getMonthNameFromPeriod(periodObj) {
+  if (!periodObj) return null;
+  if (periodObj.monthName) return periodObj.monthName;
+  if (periodObj.period && /^\d{4}-\d{2}$/.test(periodObj.period)) {
+    const monthIndex = Number(periodObj.period.split("-")[1]) - 1;
+    if (monthIndex >= 0 && monthIndex < 12) {
+      return FULL_MONTH_NAMES[monthIndex];
+    }
+  }
+  return periodObj.monthShort || null;
+}
+
+function updateMonthHeaderLabels(periods) {
+  const latestPeriod = Array.isArray(periods) && periods.length > 0
+    ? periods[0]
+    : null;
+
+  const monthLabelEl = document.getElementById("dashMonthLabel");
+  const consumptionPeriodEl = document.getElementById("dashConsumptionPeriod");
+
+  const monthDisplay = getMonthNameFromPeriod(latestPeriod);
+  if (monthLabelEl && monthDisplay) {
+    monthLabelEl.textContent = `Month: ${monthDisplay}`;
+  }
+
+  if (consumptionPeriodEl && latestPeriod?.period) {
+    consumptionPeriodEl.textContent = `Recorded for ${latestPeriod.period}`;
+  }
 }
 
 function buildLocalDashboardData(year) {
@@ -55,10 +90,6 @@ function buildLocalDashboardData(year) {
   const openTickets = tickets.filter((t) => t.status === "Open" || t.status === "In Progress").length;
   const inProgressApps = apps.filter((a) => !["Installed", "Cancelled"].includes(a.status)).length;
 
-  const monthNames = [
-    "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December"
-  ];
   const monthShort = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun",
     "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
@@ -71,7 +102,8 @@ function buildLocalDashboardData(year) {
     periodMap.set(key, {
       period: key,
       label: `${monthShort[m - 1]} ${year} (${key})`,
-      monthShort: monthNames[m - 1],
+      monthShort: monthShort[m - 1],
+      monthName: FULL_MONTH_NAMES[m - 1],
       consumption: 0,
       billed: 0,
       collected: 0
@@ -438,12 +470,13 @@ async function loadDashboard() {
   }
 
   currentPeriods = data.periods || [];
+  updateMonthHeaderLabels(currentPeriods);
   renderKPIs(data.kpis || {});
   drawConsumptionChart(currentPeriods);
   renderPeriodTable(currentPeriods);
 }
 
-document.addEventListener("DOMContentLoaded", () => { 
+document.addEventListener("DOMContentLoaded", () => {
   setupChartInteractivity();
   loadDashboard();
 
