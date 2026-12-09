@@ -962,15 +962,31 @@ app.patch("/api/meter-readings/:id", async (req, res) => {
 // GET all reading audits (syncs submitted meter_readings if present)
 app.get("/api/reading-audits", async (req, res) => {
   try {
+    const settingsRes = await pool.query(
+      "SELECT active_billing_period, high_consumption_threshold FROM system_settings WHERE id = 1 LIMIT 1"
+    );
+    const activePeriod = settingsRes.rows[0]?.active_billing_period || "2026-12";
+    const highThreshold = Number(settingsRes.rows[0]?.high_consumption_threshold ?? 30);
+
+    // Build a readable fallback label like "Dec 2026" from "2026-12"
+    const [yr, mo] = activePeriod.split("-");
+    const monthShort = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const fallbackReadDate =
+      yr && mo && monthShort[Number(mo) - 1]
+        ? `${monthShort[Number(mo) - 1]} ${yr}`
+        : activePeriod;
+
     const submittedRes = await pool.query(
       `SELECT * FROM meter_readings
        WHERE status = 'Submitted' AND current_reading IS NOT NULL`
     );
 
     for (const m of submittedRes.rows) {
-      const consumption = Number(m.consumption ?? (Number(m.current_reading) - Number(m.previous_reading || 0)));
+      const consumption = Number(
+        m.consumption ?? (Number(m.current_reading) - Number(m.previous_reading || 0))
+      );
       const avg = Number(m.three_month_avg || 25);
-      const isHigh = consumption > avg * 1.4 || consumption > 30;
+      const isHigh = consumption > avg * 1.4 || consumption > highThreshold;
       const flag = isHigh ? "High" : "Normal";
       const correctionStatus = isHigh ? "Pending (New)" : "Original";
 
@@ -980,12 +996,13 @@ app.get("/api/reading-audits", async (req, res) => {
           classification, assigned_to_me, previous_reading,
           current_reading, consumption, flag, correction_status, correction_reason
         )
-        VALUES ($1,$2,'2026-11',$3,$4,$5,$6,$7,$8,$9,$10,$11,'')
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'')
         ON CONFLICT (account_no, period) DO NOTHING`,
         [
           m.account_no,
           m.customer_name,
-          m.read_date || "Nov 2026",
+          activePeriod,
+          m.read_date || fallbackReadDate,
           m.zone || "Unassigned Zone",
           (m.classification || "residential").toLowerCase(),
           m.assigned_to_me !== false,
