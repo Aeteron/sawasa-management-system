@@ -2,6 +2,9 @@ const HISTORY_RECEIPTS_KEY = "sawasaOfficialReceipts";
 const HISTORY_ACCOUNTS_KEY = "sawasaPaymentAccounts";
 const RECEIPTS_API_URL = `${SAWASA_API_BASE}/payments/receipts`;
 const ACCOUNTS_API_URL = `${SAWASA_API_BASE}/payments/accounts`;
+
+const ICON_PATH = "/src/presentation/assets/icons";
+
 let activeHistoryTab = "receipt-search";
 let allHistoryRecords = [];
 let visibleHistoryRecords = [];
@@ -107,15 +110,15 @@ function buildUnpaidStatementsFromAccounts(accounts, todayStr) {
 
       let displayStatus = "Unpaid";
       let badgeClass = "status-unpaid";
-      let badgeIcon = "clock";
+      let badgeIcon = `<img src="${ICON_PATH}/clock.png" alt="" class="badge-icon" />`;
       if (isOverdue) {
-        displayStatus = "Overdue";
-        badgeClass = "status-overdue";
-        badgeIcon = "⊗";
+         displayStatus = "Overdue";
+         badgeClass = "status-overdue";
+         badgeIcon = `<img src="${ICON_PATH}/overdue.png" alt="" class="badge-icon" />`;
       } else if (isPartial) {
         displayStatus = "Partial";
         badgeClass = "status-partial";
-        badgeIcon = "⚠";
+        badgeIcon = `<img src="${ICON_PATH}/alert.png" alt="" class="badge-icon" />`;
       }
 
       list.push({

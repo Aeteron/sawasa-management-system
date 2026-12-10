@@ -2,9 +2,170 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>SAWASA - Staff Login</title>
   <link rel="stylesheet" href="css/style.css" />
+  <style>
+    html, body {
+      min-height: 100%;
+    }
+
+    .login-wrapper {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.25rem;
+      padding-top: max(1.25rem, env(safe-area-inset-top));
+      padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+      box-sizing: border-box;
+    }
+
+    .login-card {
+      width: 100%;
+      max-width: 380px;
+      box-sizing: border-box;
+      padding: 2rem;
+      border-radius: 12px;
+    }
+
+    .login-card h1 {
+      font-size: 1.5rem;
+      margin-bottom: 0.25rem;
+    }
+
+    .login-card > p {
+      font-size: 0.9rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .login-card .form-group {
+      margin-bottom: 1rem;
+    }
+
+    .login-card label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 0.35rem;
+    }
+
+    .login-card input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 0.65rem;
+      font-size: 0.9rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #ffffff;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .login-card input:focus {
+      outline: none;
+      border-color: var(--accent, #00a8e8);
+      box-shadow: 0 0 0 3px rgba(0, 168, 232, 0.18);
+    }
+
+    /* Password field with show/hide toggle */
+    .password-field {
+      position: relative;
+    }
+
+    .password-field input {
+      padding-right: 3rem;
+    }
+
+    .toggle-password {
+      position: absolute;
+      top: 50%;
+      right: 0.35rem;
+      transform: translateY(-50%);
+      width: 40px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      border: none;
+      border-radius: 8px;
+      color: #64748b;
+      cursor: pointer;
+      transition: color 0.15s, background 0.15s;
+    }
+
+    .toggle-password:hover {
+      color: var(--accent, #00a8e8);
+      background: #f1f5f9;
+    }
+
+    .toggle-password:focus-visible {
+      outline: 2px solid var(--accent, #00a8e8);
+      outline-offset: 1px;
+    }
+
+    .toggle-password svg {
+      width: 20px;
+      height: 20px;
+      display: block;
+    }
+
+    .toggle-password .icon-hide {
+      display: none;
+    }
+
+    .toggle-password.showing .icon-show {
+      display: none;
+    }
+
+    .toggle-password.showing .icon-hide {
+      display: block;
+    }
+
+    .login-card .btn {
+      width: 100%;
+      margin-top: 0.25rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .login-card .btn:focus-visible {
+      outline: 2px solid var(--accent, #00a8e8);
+      outline-offset: 2px;
+    }
+
+    #loginErrorMsg {
+      padding: 0.65rem 0.85rem;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      border-radius: 8px;
+      line-height: 1.4;
+    }
+
+    @media (max-width: 480px) {
+      .login-wrapper {
+        align-items: flex-start;
+        padding-top: max(2.5rem, env(safe-area-inset-top));
+      }
+
+      .login-card {
+        padding: 1.5rem 1.25rem;
+      }
+
+      .login-card input {
+        font-size: 16px; /* prevents iOS zoom on focus */
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        transition: none !important;
+      }
+    }
+  </style>
 </head>
 <body>
   <div class="login-wrapper">
@@ -14,16 +175,61 @@
       <form id="loginForm">
         <div class="form-group">
           <label for="username">Staff Username</label>
-          <input type="text" id="username" placeholder="e.g. admin" required />
+          <input
+            type="text"
+            id="username"
+            placeholder="e.g. admin"
+            autocomplete="username"
+            autocapitalize="none"
+            autocorrect="off"
+            spellcheck="false"
+            required
+          />
         </div>
         <div class="form-group">
           <label for="password">Password</label>
-          <input type="password" id="password" placeholder="••••••••" required />
+          <div class="password-field">
+            <input
+              type="password"
+              id="password"
+              placeholder="••••••••"
+              autocomplete="current-password"
+              required
+            />
+            <button type="button" class="toggle-password" id="togglePasswordBtn" aria-label="Show password" aria-pressed="false">
+              <svg class="icon-show" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              <svg class="icon-hide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                <line x1="1" y1="1" x2="23" y2="23" />
+              </svg>
+            </button>
+          </div>
         </div>
         <button type="submit" class="btn">Sign In</button>
       </form>
     </div>
   </div>
   <script src="js/app.js"></script>
+  <script>
+    (function () {
+      const btn = document.getElementById("togglePasswordBtn");
+      const input = document.getElementById("password");
+      if (!btn || !input) return;
+
+      btn.addEventListener("click", function () {
+        const show = input.type === "password";
+        input.type = show ? "text" : "password";
+        btn.classList.toggle("showing", show);
+        btn.setAttribute("aria-pressed", String(show));
+        btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+        input.focus();
+      });
+    })();
+  </script>
 </body>
 </html>

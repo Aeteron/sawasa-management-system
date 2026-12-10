@@ -69,7 +69,7 @@ function getLocalMeters() {
 
 async function loadMeters() {
   try {
-    const res = await fetch(METER_API_BASE);
+    const res = await fetch(`${METER_API_BASE}?period=${encodeURIComponent(getActiveBillingPeriod())}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const rows = await res.json();
     currentMeters = rows.map(fromDbMeter);
@@ -322,8 +322,27 @@ window.submitReading = async function (accountNo) {
   renderMeterTable();
 };
 
+  function getActiveBillingPeriod() {
+    const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
+    if (settings.activeBillingPeriod) return settings.activeBillingPeriod;
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  }
+
+  function updateBillingPeriodLabels() {
+    const period = getActiveBillingPeriod();
+    const subtitle = document.getElementById("billingPeriodSubtitle");
+    const pendingTitle = document.getElementById("pendingCardTitle");
+    if (subtitle) subtitle.textContent = `Record monthly meter readings for billing period: ${period}`;
+    if (pendingTitle) pendingTitle.textContent = `Pending Reading (${period})`;
+  }
+
 document.addEventListener("DOMContentLoaded", () => {
-  loadMeters();
+  updateBillingPeriodLabels();
+  syncSystemSettingsCache().then(() => {
+    updateBillingPeriodLabels();
+    loadMeters();
+  });
 
   document.getElementById("meterSearchInput")?.addEventListener("input", renderMeterTable);
 

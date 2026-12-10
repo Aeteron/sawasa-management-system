@@ -461,9 +461,58 @@ async function populateZoneSelect(selectId, currentValue = "", placeholderText =
   }
 }
 
+  function initMobileNav() {
+    const container = document.getElementById("sidebar-container");
+    if (!container || document.getElementById("mobileTopbar")) return;
+
+    const topbar = document.createElement("header");
+    topbar.id = "mobileTopbar";
+    topbar.className = "mobile-topbar";
+    topbar.innerHTML = `
+      <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <line x1="3" y1="6" x2="21" y2="6" />
+          <line x1="3" y1="12" x2="21" y2="12" />
+          <line x1="3" y1="18" x2="21" y2="18" />
+        </svg>
+      </button>
+      <div class="mobile-topbar-title">SAWASA</div>
+    `;
+
+    const backdrop = document.createElement("div");
+    backdrop.className = "sidebar-backdrop";
+    backdrop.id = "sidebarBackdrop";
+
+    document.body.prepend(topbar);
+    document.body.appendChild(backdrop);
+
+    const menuBtn = document.getElementById("mobileMenuBtn");
+
+    function setOpen(open) {
+      container.classList.toggle("open", open);
+      backdrop.classList.toggle("open", open);
+      menuBtn.setAttribute("aria-expanded", String(open));
+      menuBtn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+      document.body.style.overflow = open ? "hidden" : "";
+    }
+
+    menuBtn.addEventListener("click", () => setOpen(!container.classList.contains("open")));
+    backdrop.addEventListener("click", () => setOpen(false));
+    container.addEventListener("click", (e) => {
+      if (e.target.closest("a")) setOpen(false);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") setOpen(false);
+    });
+    window.addEventListener("resize", () => {
+      if (window.innerWidth > 768) setOpen(false);
+    });
+  }
+
 document.addEventListener("DOMContentLoaded", () => {
   initLoginForm();
   initTopbarUser();
+  initMobileNav();
   loadSidebar();
   syncSystemSettingsCache();
 });

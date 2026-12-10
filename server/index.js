@@ -832,28 +832,49 @@ app.patch("/api/complaints/:id", async (req, res) => {
 // GET all meter readings (always syncs any new customers as Pending)
 app.get("/api/meter-readings", async (req, res) => {
   try {
-    const custRes = await pool.query("SELECT * FROM customers ORDER BY id ASC");
+    const now = new Date();
+    const period =
+      /^\d{4}-\d{2}$/.test(req.query.period || "")
+        ? req.query.period
+        : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 
-    for (const c of custRes.rows) {
-      const fullName = `${c.first_name || ""} ${c.last_name || ""}`.trim() || "Customer";
-      await pool.query(
-        `INSERT INTO meter_readings (
-          account_no, customer_name, zone, classification,
-          assigned_to_me, previous_reading, three_month_avg, status
-        )
-        VALUES ($1, $2, $3, $4, TRUE, $5, 0, 'Pending')
-        ON CONFLICT (account_no) DO NOTHING`,
-        [
-          c.account_id,
-          fullName,
-          c.zone || "Unassigned Zone",
-          c.classification || "Residential",
-          Number(c.initial_reading || 0)
-        ]
-      );
-    }
+    await pool.query(
+      `INSERT INTO meter_readings (
+         account_no, customer_name, zone, classification,
+         assigned_to_me, previous_reading, three_month_avg, status, billing_period
+       )
+       SELECT
+         c.account_id,
+         COALESCE(NULLIF(TRIM(COALESCE(c.first_name,'') || ' ' || COALESCE(c.last_name,'')), ''), 'Customer'),
+         COALESCE(c.zone, 'Unassigned Zone'),
+         COALESCE(c.classification, 'Residential'),
+         TRUE,
+         COALESCE(
+           (SELECT m.current_reading FROM meter_readings m
+             WHERE m.account_no = c.account_id
+               AND m.billing_period < $1::text
+               AND m.current_reading IS NOT NULL
+             ORDER BY m.billing_period DESC LIMIT 1),
+           c.initial_reading, 0),
+         COALESCE(
+           (SELECT ROUND(AVG(t.consumption)) FROM (
+              SELECT m.consumption FROM meter_readings m
+               WHERE m.account_no = c.account_id
+                 AND m.billing_period < $1::text
+                 AND m.consumption IS NOT NULL
+               ORDER BY m.billing_period DESC LIMIT 3) t),
+           0),
+         'Pending',
+         $1::text
+       FROM customers c
+       ON CONFLICT (account_no, billing_period) DO NOTHING`,
+      [period]
+    );
 
-    const result = await pool.query("SELECT * FROM meter_readings ORDER BY id ASC");
+    const result = await pool.query(
+      "SELECT * FROM meter_readings WHERE billing_period = $1::text ORDER BY id ASC",
+      [period]
+    );
     res.json(result.rows);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1273,24 +1294,29 @@ app.get("/api/dashboard", async (req, res) => {
 
     const [
       custRes,
-      readingsRes,
       billsRes,
       receiptsRes,
       auditsRes,
       ticketsRes,
-      appsRes
+      appsRes,
+      monthlyAuditsRes
     ] = await Promise.all([
       pool.query("SELECT * FROM customers"),
-      pool.query("SELECT * FROM meter_readings"),
       pool.query("SELECT * FROM customer_bills"),
       pool.query("SELECT * FROM official_receipts"),
       pool.query("SELECT * FROM reading_audits"),
       pool.query("SELECT * FROM complaints"),
-      pool.query("SELECT * FROM connection_applications")
+      pool.query("SELECT * FROM connection_applications"),
+      pool.query(
+        `SELECT period, COALESCE(SUM(consumption), 0) AS total_consumption
+         FROM reading_audits
+         WHERE period LIKE $1
+         GROUP BY period`,
+        [`${year}-%`]
+      )
     ]);
 
     const customers = custRes.rows;
-    const readings = readingsRes.rows;
     const bills = billsRes.rows;
     const receipts = receiptsRes.rows;
     const audits = auditsRes.rows;
@@ -1303,43 +1329,27 @@ app.get("/api/dashboard", async (req, res) => {
     const inactiveCount = customers.filter((c) => c.status === "Inactive").length;
 
     const totalCollected = receipts.reduce((sum, r) => sum + Number(r.amount_paid || 0), 0);
-    const todayStr = formatLocalDate(new Date());
+    const todayStr = new Date().toISOString().split("T")[0];
     const todayCollected = receipts
-      .filter((r) => formatLocalDate(r.payment_date || r.created_at) === todayStr)
+      .filter((r) => String(r.payment_date || "").slice(0, 10) === todayStr)
       .reduce((sum, r) => sum + Number(r.amount_paid || 0), 0);
 
     const unpaidBills = bills.filter((b) => b.status === "Unpaid" && Number(b.balance || 0) > 0);
     const unpaidTotal = unpaidBills.reduce((sum, b) => sum + Number(b.balance || 0), 0);
-    const overdueBills = unpaidBills.filter((b) => {
-      const dueStr = formatLocalDate(b.due_date);
-      return dueStr && dueStr < todayStr;
-    });
+    const overdueBills = unpaidBills.filter((b) => b.due_date && String(b.due_date) < todayStr);
     const overdueTotal = overdueBills.reduce((sum, b) => sum + Number(b.balance || 0), 0);
-
-    const submittedReadings = readings.filter((r) => r.status === "Submitted");
-    const getReadingConsumption = (r) => {
-      if (r.consumption !== null && r.consumption !== undefined && r.consumption !== "") {
-        return Number(r.consumption || 0);
-      }
-      if (r.current_reading !== null && r.current_reading !== undefined) {
-        return Math.max(0, Number(r.current_reading) - Number(r.previous_reading || 0));
-      }
-      return 0;
-    };
-
-    const totalConsumption = submittedReadings.reduce((sum, r) => sum + getReadingConsumption(r), 0);
 
     const pendingAudits = audits.filter((a) => a.correction_status === "Pending (New)").length;
     const openTickets = tickets.filter((t) => t.status === "Open" || t.status === "In Progress").length;
     const inProgressApps = apps.filter((a) => !["Installed", "Cancelled"].includes(a.status)).length;
 
+    const monthNames = [
+      "January", "February", "March", "April", "May", "June",
+      "July", "August", "September", "October", "November", "December"
+    ];
     const monthShort = [
       "Jan", "Feb", "Mar", "Apr", "May", "Jun",
       "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
-    ];
-    const monthFull = [
-      "January", "February", "March", "April", "May", "June",
-      "July", "August", "September", "October", "November", "December"
     ];
 
     const periodMap = new Map();
@@ -1349,37 +1359,49 @@ app.get("/api/dashboard", async (req, res) => {
       periodMap.set(key, {
         period: key,
         label: `${monthShort[m - 1]} ${year} (${key})`,
-        monthShort: monthShort[m - 1],
-        monthName: monthFull[m - 1],
+        monthShort: monthNames[m - 1],
         consumption: 0,
         billed: 0,
         collected: 0
       });
     }
 
-    for (const r of submittedReadings) {
-      const pKey = extractPeriodKey(r.period || r.read_date || r.created_at);
-      if (pKey && periodMap.has(pKey)) {
-        periodMap.get(pKey).consumption += getReadingConsumption(r);
+    for (const row of monthlyAuditsRes.rows) {
+      const pKey = String(row.period || "").trim();
+      if (periodMap.has(pKey)) {
+        periodMap.get(pKey).consumption = Number(row.total_consumption || 0);
       }
     }
 
     for (const b of bills) {
-      const pKey = extractPeriodKey(b.period || b.billing_period || b.created_at);
+      const pKey =
+        b.period && /^\d{4}-\d{2}$/.test(b.period)
+          ? b.period
+          : b.created_at
+            ? `${new Date(b.created_at).getFullYear()}-${String(new Date(b.created_at).getMonth() + 1).padStart(2, "0")}`
+            : null;
       if (pKey && periodMap.has(pKey)) {
-        const originalBillTotal = b.total_amount ?? b.amount ?? b.bill_amount ?? b.amount_due ?? b.balance ?? 0;
+        const originalBillTotal = b.total_amount ?? b.amount ?? b.bill_amount ?? b.balance ?? 0;
         periodMap.get(pKey).billed += Number(originalBillTotal || 0);
       }
     }
 
     for (const rc of receipts) {
-      const pKey = extractPeriodKey(rc.payment_date || rc.paid_at || rc.created_at);
-      if (pKey && periodMap.has(pKey)) {
-        periodMap.get(pKey).collected += Number(rc.amount_paid || 0);
+      const pDate = rc.payment_date || rc.created_at;
+      const d = pDate ? new Date(pDate) : null;
+      if (d && !Number.isNaN(d.getTime())) {
+        const pKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        if (periodMap.has(pKey)) {
+          periodMap.get(pKey).collected += Number(rc.amount_paid || 0);
+        }
       }
     }
 
     const periods = Array.from(periodMap.values());
+    const latestPeriodWithConsumption = periods.find((p) => Number(p.consumption || 0) > 0);
+    const totalConsumption = latestPeriodWithConsumption
+      ? Number(latestPeriodWithConsumption.consumption || 0)
+      : Number(periods[0]?.consumption || 0);
 
     res.json({
       kpis: {
