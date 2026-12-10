@@ -266,3 +266,75 @@
     transition: none;
   }
 }
+
+/* ---------- General mobile polish ---------- */
+@media (max-width: 768px) {
+  .main-content h1,
+  .dash-header h1,
+  .page-header h1 {
+    font-size: 1.35rem !important;
+  }
+
+  /* Dashboard */
+  .dash-big-num {
+    padding-left: 0 !important;
+  }
+  .dash-big-num,
+  .dash-big-peso {
+    font-size: 1.6rem !important;
+  }
+  .dash-card {
+    min-height: 0 !important;
+  }
+  .quick-action-link {
+    flex-wrap: wrap;
+  }
+  .quick-action-value {
+    white-space: normal !important;
+  }
+  .analytics-shell,
+  .history-card,
+  .meter-card {
+    padding: 1rem !important;
+  }
+  .chart-stage {
+    height: 260px !important;
+  }
+  .year-filter-row {
+    justify-content: stretch !important;
+  }
+  .year-select {
+    width: 100%;
+  }
+
+  /* Tables: keep columns readable, scroll sideways inside the card */
+  .history-table,
+  .meter-table,
+  .period-table {
+    min-width: 640px;
+  }
+  .history-table-wrap,
+  .meter-table-wrap,
+  .period-table-wrap {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Forms and buttons: easier to tap, no iOS zoom */
+  .main-content input,
+  .main-content select,
+  .main-content textarea {
+    font-size: 16px;
+  }
+  .meter-search,
+  .history-search {
+    max-width: none !important;
+    width: 100%;
+  }
+  .page-header {
+    flex-direction: column;
+  }
+  .pill-switch,
+  .filter-pill-bar {
+    max-width: 100%;
+  }
+}
