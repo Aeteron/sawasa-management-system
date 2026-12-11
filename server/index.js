@@ -224,10 +224,11 @@ app.post("/api/customers", async (req, res) => {
     await pool.query(
       `INSERT INTO meter_readings (
         account_no, customer_name, zone, classification,
-        assigned_to_me, previous_reading, three_month_avg, status
+        assigned_to_me, previous_reading, three_month_avg, status, billing_period
       )
-      VALUES ($1, $2, $3, $4, TRUE, $5, 0, 'Pending')
-      ON CONFLICT (account_no) DO NOTHING`,
+      VALUES ($1, $2, $3, $4, TRUE, $5, 0, 'Pending',
+        (SELECT active_billing_period FROM system_settings WHERE id = 1))
+      ON CONFLICT (account_no, billing_period) DO NOTHING`,
       [
         newCust.account_id,
         custFullName,
@@ -685,10 +686,11 @@ app.patch("/api/connections/:id", async (req, res) => {
       await pool.query(
         `INSERT INTO meter_readings (
           account_no, customer_name, zone, classification,
-          assigned_to_me, previous_reading, three_month_avg, status
+          assigned_to_me, previous_reading, three_month_avg, status, billing_period
         )
-        VALUES ($1, $2, $3, $4, TRUE, $5, 0, 'Pending')
-        ON CONFLICT (account_no) DO NOTHING`,
+        VALUES ($1, $2, $3, $4, TRUE, $5, 0, 'Pending',
+          (SELECT active_billing_period FROM system_settings WHERE id = 1))
+        ON CONFLICT (account_no, billing_period) DO NOTHING`,
         [
           customerRow.account_id,
           custFullName,
@@ -999,7 +1001,10 @@ app.get("/api/reading-audits", async (req, res) => {
 
     const submittedRes = await pool.query(
       `SELECT * FROM meter_readings
-       WHERE status = 'Submitted' AND current_reading IS NOT NULL`
+      WHERE status = 'Submitted'
+        AND current_reading IS NOT NULL
+        AND billing_period = $1::text`,
+      [activePeriod]
     );
 
     for (const m of submittedRes.rows) {
@@ -1089,22 +1094,33 @@ app.patch("/api/reading-audits/:id", async (req, res) => {
 // GET accounts + unpaid bills for cashiering
 app.get("/api/payments/accounts", async (req, res) => {
   try {
+    const settingsRes = await pool.query(
+      "SELECT active_billing_period, due_date_window FROM system_settings WHERE id = 1 LIMIT 1"
+    );
+    const activePeriod = settingsRes.rows[0]?.active_billing_period || "2026-12";
+    const dueWindow = Number(settingsRes.rows[0]?.due_date_window ?? 15);
+
     const submittedReadings = await pool.query(
       `SELECT * FROM meter_readings
-       WHERE status = 'Submitted' AND COALESCE(est_bill, 0) > 0`
+       WHERE status = 'Submitted'
+         AND COALESCE(est_bill, 0) > 0
+         AND billing_period = $1::text`,
+      [activePeriod]
     );
 
     for (const r of submittedReadings.rows) {
-      const billNo = `BILL-2026-${r.account_no}`;
+      const billNo = `BILL-${activePeriod}-${r.account_no}`;
       const billAmount = Number(r.est_bill || 0);
       await pool.query(
         `INSERT INTO customer_bills (account_id, bill_no, period, usage, due_date, status, total_amount, balance)
-         VALUES ($1, $2, 'Current Billing Cycle', $3, '2026-12-15', 'Unpaid', $4, $4)
+         VALUES ($1, $2, $3, $4, CURRENT_DATE + $5::int, 'Unpaid', $6, $6)
          ON CONFLICT (bill_no) DO NOTHING`,
         [
           r.account_no,
           billNo,
+          activePeriod,
           `${Number(r.consumption || 0)} m³`,
+          dueWindow,
           billAmount
         ]
       );
@@ -1291,6 +1307,10 @@ function extractPeriodKey(val) {
 app.get("/api/dashboard", async (req, res) => {
   try {
     const year = String(req.query.year || "2026");
+    const settingsRes = await pool.query(
+      "SELECT active_billing_period FROM system_settings WHERE id = 1 LIMIT 1"
+    );
+    const activePeriod = settingsRes.rows[0]?.active_billing_period || null;
 
     const [
       custRes,
@@ -1398,10 +1418,8 @@ app.get("/api/dashboard", async (req, res) => {
     }
 
     const periods = Array.from(periodMap.values());
-    const latestPeriodWithConsumption = periods.find((p) => Number(p.consumption || 0) > 0);
-    const totalConsumption = latestPeriodWithConsumption
-      ? Number(latestPeriodWithConsumption.consumption || 0)
-      : Number(periods[0]?.consumption || 0);
+    const activePeriodRow = periods.find((p) => p.period === activePeriod);
+    const totalConsumption = Number(activePeriodRow?.consumption || 0);
 
     res.json({
       kpis: {

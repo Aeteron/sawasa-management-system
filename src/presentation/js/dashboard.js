@@ -26,21 +26,21 @@ function getMonthNameFromPeriod(periodObj) {
   return periodObj.monthShort || null;
 }
 
-function updateMonthHeaderLabels(periods) {
-  const latestPeriod = Array.isArray(periods) && periods.length > 0
-    ? periods[0]
-    : null;
+function updateMonthHeaderLabels(periods, activePeriod) {
+  const list = Array.isArray(periods) ? periods : [];
+  const target =
+    list.find((p) => p.period === activePeriod) || list[0] || null;
 
   const monthLabelEl = document.getElementById("dashMonthLabel");
   const consumptionPeriodEl = document.getElementById("dashConsumptionPeriod");
 
-  const monthDisplay = getMonthNameFromPeriod(latestPeriod);
+  const monthDisplay = getMonthNameFromPeriod(target);
   if (monthLabelEl && monthDisplay) {
     monthLabelEl.textContent = `Month: ${monthDisplay}`;
   }
 
-  if (consumptionPeriodEl && latestPeriod?.period) {
-    consumptionPeriodEl.textContent = `Recorded for ${latestPeriod.period}`;
+  if (consumptionPeriodEl && target?.period) {
+    consumptionPeriodEl.textContent = `Recorded for ${target.period}`;
   }
 }
 
@@ -470,7 +470,11 @@ async function loadDashboard() {
   }
 
   currentPeriods = data.periods || [];
-  updateMonthHeaderLabels(currentPeriods);
+  const activePeriod =
+    data.kpis?.activePeriod ||
+    JSON.parse(localStorage.getItem("sawasaSystemSettings") || "{}").activeBillingPeriod ||
+    null;
+  updateMonthHeaderLabels(currentPeriods, activePeriod);
   renderKPIs(data.kpis || {});
   drawConsumptionChart(currentPeriods);
   renderPeriodTable(currentPeriods);
